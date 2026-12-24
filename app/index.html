@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<!-- The page may load its own files and may not connect to anything, not even its own server. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#14171a">
+<meta name="description" content="BoO ve enkaz giriş-çıkış defteri. İnternetsiz çalışır, ücretsizdir.">
+<meta property="og:title" content="Site Tally">
+<meta property="og:description" content="BoO ve enkaz giriş-çıkış defteri. İnternetsiz çalışır, ücretsizdir.">
+<title>Site Tally</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+<div id="bar"></div>
+<div id="alarm" role="alert"></div>
+</header>
+<main id="view"><p id="stuck">Uygulama açılamadı. İnternet varken kapatıp birkaç kez yeniden açın. Kayıtlarınız durur.</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

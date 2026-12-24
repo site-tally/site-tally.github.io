@@ -1,0 +1,103 @@
+import { h, icon, present } from './ui.js';
+import { t } from './i18n.js';
+import * as store from './store.js';
+import * as updates from './updates.js';
+import { about } from './screens/about.js';
+import { home } from './screens/home.js';
+import { newOperation, operation } from './screens/operation.js';
+import { pasteList } from './screens/paste.js';
+import { addPerson, editPerson } from './screens/person.js';
+
+// Addresses and page titles hold no names: a browser keeps both in its history, and
+// may copy that to the user's other devices.
+const ROUTES = [
+  [/^$/, home],
+  [/^new$/, newOperation],
+  [/^op\/([\w-]+)$/, operation],
+  [/^op\/([\w-]+)\/add$/, addPerson],
+  [/^op\/([\w-]+)\/paste$/, pasteList],
+  [/^op\/([\w-]+)\/person\/([\w-]+)$/, editPerson],
+  [/^about$/, about],
+];
+let screen; // what is on the screen now
+let depth = history.state?.depth ?? 0; // how many screens of the app lie behind it
+history.replaceState({ depth }, '');
+
+/** What the screens may ask for. */
+const app = {
+  draw,
+  /** Shows another screen in place of this one. */
+  replace(path) {
+    history.replaceState(history.state, '', path);
+    draw({ moved: true });
+  },
+  /** One level up. A step back where possible, so the arrow and the phone's back button agree. */
+  up() {
+    if (depth > 0) history.back(); else app.replace(screen.back);
+  },
+  /** Starts again with the newest version. */
+  async restart() {
+    await updates.useNewest();
+    location.reload();
+  },
+};
+
+function draw({ moved = false } = {}) {
+  const path = location.hash.replace(/^#\/?/, '');
+  const [pattern, build] = ROUTES.find(([p]) => p.test(path)) ?? [];
+  const next = build?.(app, ...path.match(pattern).slice(1));
+  if (!next) { // a deleted operation, a wrong address
+    app.replace('#/');
+    return;
+  }
+  screen = next;
+  const title = h('h1', { tabindex: -1 }, screen.title);
+  document.getElementById('bar').replaceChildren(screen.back
+    ? h('button', { class: 'back', 'aria-label': t('back'), onclick: app.up }, icon('back')) : icon('tally'), title);
+  document.getElementById('view').replaceChildren(...present([screen.body]));
+  if (moved) {
+    scrollTo(0, 0);
+    if (screen.focus) screen.focus(); else title.focus({ preventScroll: true });
+  }
+}
+
+/** Draws again after a change, unless somebody is in the middle of a form. */
+const redraw = () => { if (screen.live && !document.querySelector('dialog[open]')) draw(); };
+
+/** Takes a downloaded version at start, before anything is on the screen, if nobody is at a gate. */
+async function newVersionFirst() {
+  const build = updates.newer();
+  if (!build || store.busy() || sessionStorage.getItem('moved-to') === build) return false;
+  sessionStorage.setItem('moved-to', build); // once: a move that fails must not go round in circles
+  await app.restart();
+  return true;
+}
+
+async function start() {
+  try {
+    await Promise.all([store.load(), updates.check()]);
+  } catch (error) {
+    console.error(error);
+    document.getElementById('alarm').append(h('p', {}, t('start.failed')));
+    document.getElementById('view').replaceChildren();
+    return;
+  }
+  if (await newVersionFirst()) return;
+  draw({ moved: true });
+
+  window.addEventListener('hashchange', () => {
+    if (!history.state) history.replaceState({ depth: depth + 1 }, '');
+    depth = history.state.depth;
+    document.querySelector('dialog[open]')?.close();
+    draw({ moved: true });
+  });
+  store.onChange(redraw);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    store.load().then(redraw, console.error);
+    updates.lookAgain();
+  });
+  updates.start(redraw).catch(console.error); // no connection on the very first visit
+}
+
+start();
