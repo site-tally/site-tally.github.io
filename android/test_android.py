@@ -49,9 +49,6 @@ class Android(unittest.TestCase):
         SHOTS.mkdir(parents=True, exist_ok=True)
         cls.system = shell("getprop ro.build.version.sdk")
         shell("settings put secure immersive_mode_confirmations confirmed")
-        # An engine of 2023 holds on to the fonts of Google's services for its first half minute, and Android closes it
-        # together with them. On a new phone they replace themselves once, always in the middle of these tests.
-        shell("su 0 pm disable com.google.android.gms/.fonts.provider.FontsProvider", check=False)
 
     def setUp(self):
         self.page = None

@@ -38,7 +38,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: python -m unittest -v android.test_android
+          # On a new phone Google's services replace themselves once, and Android closes every app that holds on to them.
+          # An engine of 2023 does so for its first half minute. If the phone's log gives this reason, the tests start over.
+          script: python -m unittest -v android.test_android || { grep "site_tally.*depends on provider com.google" android/build/shots/*.txt && python -m unittest -v android.test_android; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
