@@ -1,5 +1,6 @@
 package io.github.site_tally;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -10,6 +11,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -53,19 +55,24 @@ public final class Main extends Activity {
 
         FrameLayout frame = new FrameLayout(this);
         frame.addView(web);
-        if (Build.VERSION.SDK_INT >= 30) { // clear of the bars, the camera and the keyboard; older versions do this themselves
-            getWindow().setDecorFitsSystemWindows(false);
-            frame.setOnApplyWindowInsetsListener((view, insets) -> {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(i.left, i.top, i.right, i.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        }
+        if (Build.VERSION.SDK_INT >= 30) keepClear(frame); // Android 10 and older do this themselves
         setContentView(frame);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
         if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/");
+    }
+
+    /** Leaves room for the bars, the camera and the keyboard. */
+    @TargetApi(30)
+    @SuppressWarnings("deprecation") // from Android 15 on it is always so; 11 to 14 have to be asked
+    private void keepClear(View frame) {
+        getWindow().setDecorFitsSystemWindows(false);
+        frame.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
     }
 
     /** Android may end the app in the background; it comes back on the same screen. */
