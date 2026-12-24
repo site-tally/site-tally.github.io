@@ -10,8 +10,8 @@
     <name>site-tally contributors</name>
   </developer>
   <description>
-    <p>Replaces the paper on which a safety officer writes down who goes in and out of the base and the worksite.</p>
-    <p xml:lang="tr">Güvenlik sorumlusunun kampa ve çalışma sahasına girip çıkanları yazdığı kâğıdın yerini alır.</p>
+    <p>For the safety officer at the gate of a camp or a worksite. This is a trial version and does not replace paper: it keeps operations and their team lists. Writing down who goes in and out comes next.</p>
+    <p xml:lang="tr">Kampın ya da çalışma sahasının kapısındaki güvenlik görevlisi için. Bu bir deneme sürümüdür ve kâğıdın yerini tutmaz: operasyonları ve kadroyu tutar. Giriş çıkış kaydı sonraki sürümde geliyor.</p>
     <p>It works without the internet and has no permission to use the network: what is written in it stays on this computer.</p>
     <p xml:lang="tr">İnternetsiz çalışır ve ağa erişim izni yoktur: yazılanlar bu bilgisayarda kalır.</p>
   </description>

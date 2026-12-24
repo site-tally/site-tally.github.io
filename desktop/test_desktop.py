@@ -155,8 +155,8 @@ class Desktop(unittest.TestCase):
     def test_a_team_from_a_message_survives_the_app_being_killed(self):
         self.new_operation()
         self.js(f"""press('Mesajdan yapıştır'); const box = await until(() => $('#message')); box.value = {json.dumps(MESSAGE)};
-            box.dispatchEvent(new Event('input', {{ bubbles: true }})); (await until(() => $('#result .main'))).click();
-            await until(() => $('.part .count')?.textContent === '6 kişi');""")
+            box.dispatchEvent(new Event('input', {{ bubbles: true }})); (await until(() => $('#result .main'))).click(); await title('Tatbikat');""")  # it is there once they are saved
+        self.assertEqual(self.js("return $('.part .count').textContent;"), "6 kişi")
         self.app.kill()
         self.open()
         self.assertIn("6 kişi", self.js("return (await until(() => $('.op'))).textContent;"))

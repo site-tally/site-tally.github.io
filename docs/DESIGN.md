@@ -40,7 +40,7 @@ around them differs:
 | | Shell | Size |
 |---|---|---|
 | Android | `android/`: one Java file with the system's WebView, built with the tools of the Android SDK alone | 0.1 MB |
-| Windows, Linux | `desktop/`: one Rust file on [Tauri](https://tauri.app/) with the system's engine, packed as an installer for one user and as a Flatpak | 1 to 3 MB |
+| Windows, Linux | `desktop/`: one Rust file on [Tauri](https://tauri.app/) with the system's engine, packed as an installer for one user and as a Flatpak on the GNOME runtime | 1 to 3 MB |
 | iPhone, iPad, Mac, others | none: the browser installs the page | – |
 
 Apple lets nobody pass on an app for the iPhone without a yearly fee, and a Mac

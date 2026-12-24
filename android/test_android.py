@@ -133,7 +133,8 @@ class Android(unittest.TestCase):
         self.js("await until(() => $('#name')); $('#name').value = 'Tatbikat'; press('Oluştur'); await until(() => $('h1').textContent === 'Tatbikat');")
         self.js(f"phone.copy({json.dumps(MESSAGE)}); press('Mesajdan yapıştır'); (await until(() => $('#message')));")
         self.tap("Kopyaladığım mesajı yapıştır")
-        self.js("(await until(() => $('#result .main'))).click(); await until(() => $('.part .count')?.textContent === '6 kişi');")
+        self.js("(await until(() => $('#result .main'))).click(); await title('Tatbikat');")  # it is there once they are saved
+        self.assertEqual(self.js("return $('.part .count').textContent;"), "6 kişi")
         shell(f"am force-stop {APP}")
         self.open()
         self.assertIn("6 kişi", self.js("return (await until(() => $('.op'))).textContent;"))

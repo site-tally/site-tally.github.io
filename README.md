@@ -45,11 +45,14 @@ and shows the steps.
 | Mac | the page itself | in Safari: File, Add to Dock |
 | Chromebook and others | the page itself | one button in Chrome |
 
+- The files for Windows and Linux are for 64-bit computers (x86-64).
 - **Warnings:** the files do not come from a store, so Android and Windows warn
   about them. Newer Samsung phones refuse them until *Auto Blocker* is off:
   Settings, Security and privacy, Auto Blocker.
-- **No connection at the site:** the three files install without one, so a phone
-  or a memory stick can pass them on. They are all on the
+- **No connection at the site:** the file for Android installs without one, so a
+  phone or a memory stick can pass it on. The other two need a connection once
+  where a part is missing: Microsoft's WebView2 on an old Windows 10, and the
+  GNOME 51 runtime (435 MB) on Linux. All three files are on the
   [release page](https://github.com/site-tally/site-tally.github.io/releases/latest).
 - **New versions:** the apps have no way to look for them. *Uygulama durumu*
   (app status) links to the page; install the new file over the old one, and the
