@@ -26,6 +26,10 @@ PHONE = {"viewport": {"width": 393, "height": 760}, "device_scale_factor": 2, "h
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/26.0 Mobile/15E148 Safari/604.1")
 ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36"
+WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0"
+LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0"
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+CHROMEBOOK = "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
 # A setting for the keyboards of Android phones. WebKit says that it does not know it, and goes on.
 HARMLESS = 'Viewport argument key "interactive-widget" not recognized and ignored.'
 PATIENCE = 15000  # ms: now and then the disk of a busy machine takes seconds to create a database
@@ -100,9 +104,12 @@ class AppTest(unittest.TestCase):
     def tearDown(self):
         self.assertEqual(self.problems, [])
 
-    def device(self, **options):
-        """A new, empty device."""
+    def device(self, tab=False, **options):
+        """A new, empty device, with the app already installed unless it is to be a browser tab."""
         context = self.browser.new_context(**{**PHONE, **options})
+        if not tab:
+            context.add_init_script("""(() => { const real = window.matchMedia.bind(window);
+              window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : real(query); })()""")
         self.addCleanup(context.close)
         context.set_default_timeout(PATIENCE)
         context.on("weberror", lambda e: self.problems.append(str(e.error)))
@@ -679,6 +686,10 @@ class Keeping(AppTest):
                 page.evaluate("""() => { (async () => { const db = await import('./js/db.js');
                   for (;;) { const [event] = await db.append('x', 'aa', [{ kind: 'op.new', name: 'A' }]); console.log(event.seq); } })(); }""")
                 page.wait_for_timeout(600)
+                for _ in range(400):  # a slow disk needs longer for a handful of records
+                    if len(reported) > 5:
+                        break
+                    page.wait_for_timeout(50)
                 for entry in Path("/proc").glob("[0-9]*/cmdline"):
                     try:
                         if profile.encode() in entry.read_bytes():
@@ -867,8 +878,30 @@ class Install(AppTest):
       e.prompt = async () => { window.prompted = (window.prompted ?? 0) + 1; }; e.userChoice = Promise.resolve({ outcome: answer });
       window.dispatchEvent(e); return e.defaultPrevented; }"""
 
+    def tab(self, agent, **options):
+        return self.open(tab=True, user_agent=agent, **options)
+
+    def test_an_app_for_each_device(self):
+        for agent, file, steps in ((ANDROID, "site-tally.apk", 3), (WINDOWS, "site-tally-setup.exe", 3), (LINUX, "site-tally.flatpak", 2)):
+            with self.subTest(file):
+                page = self.tab(agent)
+                self.assertEqual(page.get_by_role("link", name="Uygulamayı indir").get_attribute("href"),
+                                 f"https://github.com/site-tally/site-tally.github.io/releases/latest/download/{file}")
+                expect(page.locator(".steps li")).to_have_count(steps)
+                expect(page.locator("#view")).to_contain_text("Bu sayfada açtığınız kayıtlar kurulan uygulamaya geçmez")
+                expect(page.get_by_role("link", name="Yeni operasyon")).to_have_count(0)  # installing comes first
+                self.press(page, "Kurmadan dene")
+                self.new_operation(page)
+
+    def test_mac(self):
+        page = self.tab(MAC)
+        expect(page.locator(".steps li")).to_have_count(2)
+        expect(page.locator(".install")).to_contain_text("Dock'a Ekle")
+        expect(page.locator("#view")).to_contain_text("Bu sayfada açtığınız kayıtlar kurulan uygulamaya geçmez")
+        expect(page.get_by_role("link", name="Uygulamayı indir")).to_have_count(0)
+
     def test_one_button(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.assertTrue(page.evaluate(self.OFFER, "dismissed"))
         self.press(page, "Yükle")
         page.wait_for_function("window.prompted === 1")
@@ -878,31 +911,30 @@ class Install(AppTest):
         self.press(page, "Yükle")
         page.wait_for_function("window.prompted === 2")
         page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
-        expect(page.locator(".install")).to_have_text("Kuruldu. Bu sayfayı kapatıp ana ekrandaki simgeden açın.")
+        expect(page.locator(".install")).to_have_text("Kuruldu. Artık kendi penceresinde açılır.")
 
     def test_the_offer_may_come_late(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
         expect(page.get_by_role("button", name="Hazırlanıyor…")).to_be_disabled()
         page.evaluate(self.OFFER, "accepted")
         page.wait_for_function("window.prompted === 1")
 
     def test_steps_where_there_is_no_dialog(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
-        expect(page.locator(".steps li")).to_have_count(3)
-        expect(page.locator(".steps")).to_contain_text("⋮")
+        expect(page.locator(".steps li")).to_have_count(2)
         expect(page.locator(".install")).to_contain_text("Zaten kurduysanız")
 
     def test_an_answer_is_not_lost_when_the_screen_is_drawn_again(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
         self.js(page, "db", "await m.append('x', 'aa', [{ kind: 'op.new', name: 'A' }]); new BroadcastChannel('site-tally').postMessage('changed');")
         expect(page.locator(".op .name")).to_have_text("A")
-        expect(page.locator(".steps li")).to_have_count(3)
+        expect(page.locator(".steps li")).to_have_count(2)
 
     def test_iphone(self):
-        page = self.open(user_agent=IPHONE)
+        page = self.tab(IPHONE)
         expect(page.locator(".steps li")).to_have_count(3)
         expect(page.locator(".steps .picture")).to_have_count(3)
         expect(page.get_by_role("button", name="Yükle")).to_have_count(0)
@@ -912,15 +944,12 @@ class Install(AppTest):
         self.new_operation(page)
 
     def test_opened_inside_another_app(self):
-        page = self.open(user_agent=ANDROID.replace("; K)", "; K; wv)"))
+        page = self.tab(ANDROID.replace("; K)", "; K; wv)"))
         expect(page.locator(".steps")).to_contain_text("başka bir uygulamanın içinde açıldı")
         expect(page.get_by_role("link", name="Yeni operasyon")).to_have_count(0)
 
     def test_nothing_to_install_once_installed(self):
-        context = self.device()
-        context.add_init_script("""(() => { const real = window.matchMedia.bind(window);
-          window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : real(query); })()""")
-        page = self.show(context)
+        page = self.open(user_agent=ANDROID)
         expect(page.get_by_role("link", name="Yeni operasyon")).to_be_visible()
         expect(page.locator(".install")).to_have_count(0)
         self.press(page, "Uygulama durumu", "link", exact=False)
@@ -947,6 +976,114 @@ class Install(AppTest):
         page.evaluate("() => { navigator.share = async (data) => { window.sent = data; }; }")
         self.press(page, "Uygulamayı paylaş")
         self.assertEqual(page.evaluate("window.sent.url"), self.server.url)
+
+
+class Packaged(AppTest):
+    """The same files inside an app of their own. android/ and desktop/ have tests of the real ones."""
+
+    def phone(self):
+        context = self.device(tab=True, user_agent=ANDROID.replace("; K)", "; K; wv)"))
+        context.add_init_script("""window.phone = {
+            copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; },
+            read() { return localStorage.file ?? ''; }, replace(text) { localStorage.file = text; },
+            append(text) { if (localStorage.full) throw new Error('full'); localStorage.file = this.read() + text; } };""")
+        return context
+
+    def packaged(self):
+        return self.show(self.phone())
+
+    def with_one_person(self):
+        page = self.packaged()
+        self.new_operation(page)
+        self.paste(page, "Ahmet Örnek - Arama")
+        self.press(page, "1 kişiyi ekle")
+        self.title(page, "Tatbikat")
+        return page
+
+    def status(self, page):
+        page.evaluate("location.hash = '#/about'")
+        self.title(page, "Uygulama durumu")
+        return page.locator("dl")
+
+    def test_what_the_database_loses_comes_back(self):
+        page = self.with_one_person()
+        before = self.stored(page)
+        page.evaluate("""() => new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase('site-tally'); request.onsuccess = resolve; request.onerror = reject; })""")
+        page.reload()
+        self.title(page, "Tatbikat")
+        self.assertEqual(self.roster(page), {"Arama": ["Ahmet Örnek"]})
+        self.assertEqual(self.stored(page), before)
+
+    def test_what_the_file_loses_comes_back(self):
+        page = self.with_one_person()
+        whole = page.evaluate("localStorage.file")
+        page.evaluate("localStorage.file = localStorage.file.slice(0, -9)")  # the power went while it was written
+        self.press(page, "Kişi ekle", "link")
+        self.add(page, "Berk Örnek", "Arama")
+        lines = """localStorage.file.split('\\n').flatMap((l) => { try { return [JSON.parse(l).seq]; } catch { return []; } }).sort()"""
+        page.wait_for_function(f"{lines}.join() === '1,3'")  # what comes after the broken line is whole
+        page.reload()
+        expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
+        self.assertEqual(page.evaluate(lines), [1, 2, 3])
+        self.assertIn(whole.splitlines()[-1], page.evaluate("localStorage.file"))
+
+    def test_a_deleted_operation_leaves_no_names(self):
+        page = self.with_one_person()
+        self.press(page, "Geri")
+        self.new_operation(page, "Kalan")
+        self.press(page, "Geri")
+        page.locator(".op", has_text="Tatbikat").click()
+        self.press(page, "Operasyonu bitir")
+        self.press(page, "Bitir")
+        self.press(page, "Sil")
+        self.press(page, "Kalıcı olarak sil")
+        expect(page.locator(".op .name")).to_have_text("Kalan")
+        self.assertNotRegex(page.evaluate("localStorage.file"), "Ahmet|Tatbikat")
+        self.assertIn("Kalan", page.evaluate("localStorage.file"))
+        page.reload()
+        expect(page.locator(".op .name")).to_have_text("Kalan")
+
+    def test_no_room_for_the_second_copy(self):
+        """It never stands in the way of the record itself, but the status says so."""
+        page = self.packaged()
+        page.evaluate("localStorage.full = 'yes'")
+        self.new_operation(page)
+        expect(page.locator("#alarm")).to_be_empty()
+        expect(self.status(page)).to_contain_text("İkinci kopya yazılamıyor")
+        page.evaluate("localStorage.removeItem('full')")
+        page.reload()
+        expect(self.status(page)).to_contain_text("1 operasyon, 1 satır")
+        expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
+        self.assertTrue(self.problems)
+        self.problems.clear()
+
+    def test_records_that_cannot_be_opened(self):
+        context = self.phone()
+        context.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('no', 'UnknownError'); };")
+        page = context.new_page()
+        page.goto(self.server.url)
+        expect(page.locator("#alarm")).to_contain_text("Uygulamayı kaldırmayın")
+        expect(page.locator("#view")).to_be_empty()
+        self.problems.clear()
+
+    def test_in_the_android_app(self):
+        page = self.packaged()
+        expect(page.locator(".install")).to_have_count(0)
+        self.new_operation(page)
+        page.evaluate("phone.copy('Ahmet Örnek - Arama')")
+        self.press(page, "Mesajdan yapıştır", "link")
+        self.press(page, "Kopyaladığım mesajı yapıştır")
+        self.press(page, "1 kişiyi ekle")
+        self.press(page, "Geri")
+        self.press(page, "Uygulamayı paylaş")
+        self.assertRegex(page.evaluate("phone.sent"), r" https://site-tally\.github\.io/$")
+        self.press(page, "Uygulama durumu", "link", exact=False)
+        expect(page.locator("dl")).to_contain_text("Android uygulaması")
+        expect(page.locator("dl")).to_contain_text("İnternetsiz açılışHazır")
+        self.press(page, "Bu bilgileri kopyala")
+        self.assertIn("1 operasyon, 2 satır", page.evaluate("phone.held"))
+        self.assertEqual(page.evaluate("navigator.serviceWorker.getRegistrations().then((r) => r.length)"), 0)
 
 
 class Rules(AppTest):
@@ -979,8 +1116,10 @@ class Rules(AppTest):
         code = "\n".join(f.read_text() for f in (APP / "js").rglob("*.js"))
         used = set(re.findall(r"'([a-z]+(?:\.[a-z0-9]+)*)'", code))
         self.assertEqual(set(re.findall(r"\bt\('([^']+)'", code)) - texts, set())
-        for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3",
-                            "install.inapp": "1 2 note", "install.mac": "1 2", "install.computer": "1 2"}.items():
+        for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3 note",
+                            "install.inapp": "1 2 note", "install.mac": "1 2 note", "install.windows": "1 2 3 note",
+                            "install.linux": "1 2 note", "install.browser": "1 2",
+                            "about.installed": "android computer"}.items():
             parts = {f"{start}.{end}" for end in ends.split()}
             self.assertEqual(parts - texts, set())
             used |= parts

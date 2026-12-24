@@ -1,8 +1,9 @@
 // Opening without a connection, and when a new version may take over (see sw.js).
 
 import { BUILD } from './config.js';
+import { packaged } from './host.js';
 
-export const supported = 'serviceWorker' in navigator;
+export const supported = !packaged && 'serviceWorker' in navigator;
 let registration;
 let state = null; // { using, newest } as the worker reports it
 

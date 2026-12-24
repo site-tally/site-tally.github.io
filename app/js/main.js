@@ -1,5 +1,6 @@
 import { h, icon, present } from './ui.js';
 import { t } from './i18n.js';
+import { packaged } from './host.js';
 import * as store from './store.js';
 import * as updates from './updates.js';
 import { about } from './screens/about.js';
@@ -98,7 +99,7 @@ async function start() {
     await Promise.all([store.load(), updates.check()]);
   } catch (error) {
     console.error(error);
-    document.getElementById('alarm').append(h('p', {}, t('start.failed')));
+    document.getElementById('alarm').append(h('p', {}, t(packaged ? 'start.failed.app' : 'start.failed')));
     document.getElementById('view').replaceChildren();
     return;
   }

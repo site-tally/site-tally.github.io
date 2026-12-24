@@ -1,6 +1,7 @@
 import { h, once, saving, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { ROLES, fold, readList, sameName } from '../roster.js';
+import { canPaste, copied } from '../host.js';
 import * as store from '../store.js';
 
 const LEAVE = 'leave'; // chosen instead of a role: do not add this one
@@ -68,7 +69,7 @@ export function pasteList({ up }, id) {
 
   const fromClipboard = async () => {
     try {
-      text.value = await navigator.clipboard.readText();
+      text.value = await copied();
       show();
     } catch {
       toast(t('paste.denied'), 5000);
@@ -80,7 +81,7 @@ export function pasteList({ up }, id) {
     title: t('paste.title'),
     back: `#/op/${id}`,
     body: [
-      navigator.clipboard?.readText && h('button', { onclick: fromClipboard }, t('paste.button')),
+      canPaste && h('button', { onclick: fromClipboard }, t('paste.button')),
       h('label', { for: 'message' }, t('paste.label')), text, result,
     ],
   };

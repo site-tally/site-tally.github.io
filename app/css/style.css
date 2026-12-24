@@ -59,7 +59,7 @@ header { position: sticky; top: 0; z-index: 1; }
 @keyframes appear { from { visibility: hidden; } }
 @keyframes leave { to { visibility: hidden; } }
 #toast {
-  position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2; translate: -50% 0; width: max-content;
+  position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2; transform: translateX(-50%); width: max-content;
   max-width: calc(100vw - 2rem); padding: .75rem 1rem; border-radius: .5rem; background: var(--ink); color: var(--ground);
   font-weight: 600; opacity: 0; visibility: hidden;
 }
@@ -104,8 +104,8 @@ fieldset { border: 0; min-width: 0; }
 .card { margin-bottom: .75rem; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--card); }
 .card > :last-child { margin-bottom: 0; }
 .install { border: 2px solid var(--ink); }
-.install button { margin-bottom: 0; }
-.install button + div:not(:empty) { margin-top: 1rem; }
+.install button, .install .button { margin-bottom: 0; }
+.install .main + div:not(:empty) { margin-top: 1rem; }
 .warn { margin-bottom: .75rem; padding: .625rem .75rem; border-left: .375rem solid var(--amber); background: var(--card); }
 .warn > :last-child { margin-bottom: 0; }
 .warn li { overflow-wrap: anywhere; font-weight: 650; }

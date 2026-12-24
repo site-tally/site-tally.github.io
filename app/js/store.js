@@ -19,6 +19,9 @@ export async function load() {
   }
 }
 
+/** Whether the second copy, which only the apps keep, is complete. */
+export const copied = () => db.copied().catch(() => false);
+
 /** Calls back when another window of the app has written something. */
 export const onChange = (callback) => channel?.addEventListener('message', async () => { await load(); callback(); });
 
@@ -41,7 +44,7 @@ export async function write(id, ...entries) {
 }
 
 export async function create(name, people = []) {
-  const id = crypto.randomUUID().slice(0, 8);
+  const id = db.randomId();
   await write(id, { kind: 'op.new', name }, ...additions(people));
   return id;
 }

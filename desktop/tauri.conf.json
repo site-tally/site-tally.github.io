@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Site Tally",
+  "mainBinaryName": "site-tally",
+  "identifier": "io.github.site-tally",
+  "build": {
+    "frontendDist": "build/app"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "site-tally",
+    "homepage": "https://site-tally.github.io/",
+    "copyright": "site-tally contributors, MIT License",
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "resources": { "build/licences.txt": "licences.txt" },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/sidebar.bmp",
+        "headerImage": "icons/header.bmp",
+        "installMode": "currentUser",
+        "languages": ["Turkish", "English"]
+      }
+    }
+  }
+}

@@ -32,7 +32,42 @@ The first screen waits for the records, however slow the disk is: an empty list
 that is not true would be worse than a wait. The app says that it is opening,
 and says that it cannot only after ten seconds.
 
+## The apps
+
+`app/` is the whole program, and the same files run everywhere. Only the shell
+around them differs:
+
+| | Shell | Size |
+|---|---|---|
+| Android | `android/`: one Java file with the system's WebView, built with the tools of the Android SDK alone | 0.1 MB |
+| Windows, Linux | `desktop/`: one Rust file on [Tauri](https://tauri.app/) with the system's engine, packed as an installer for one user and as a Flatpak on the GNOME runtime | 1 to 3 MB |
+| iPhone, iPad, Mac, others | none: the browser installs the page | – |
+
+Apple lets nobody pass on an app for the iPhone without a yearly fee, and a Mac
+refuses an app that Apple has not checked. Installing the page works there, free
+of charge.
+
+- `app/js/host.js` holds what differs inside a shell: copying, sharing, and the
+  file below.
+- **Two copies.** The engine that shows a page may clear its databases when the
+  device is full, or after a fault, and gives an app no promise that it will not.
+  So every event also goes to a file of the app's own. At the start each copy
+  gets what only the other one has. The tests delete the database and expect
+  everything back.
+- **No permissions.** The Android app asks for none and the Flatpak gets a window
+  only, so neither can reach the network. Windows has no such thing; there the
+  page's own security policy forbids every connection. The engine there belongs
+  to Windows and keeps itself up to date.
+- Android may end an app in the background at any time. It comes back on the same
+  screen.
+- **Never to be changed**, because the records and the updates depend on them:
+  the package name `io.github.site_tally` and its signing key, the identifier
+  `io.github.site-tally`, and the addresses at which the shells show the page.
+
 ## New versions
+
+The apps bring their files along and are replaced by hand. The rest of this
+section is about the installed page.
 
 The app must not change under somebody who is standing at a gate, and browsers
 replace a waiting service worker as soon as the app is closed. So `app/sw.js`
@@ -75,7 +110,8 @@ wrong person.
 
 | Version | What comes |
 |---|---|
-| **01** | Install, open without a connection, operations, team list |
+| 01 | Install, open without a connection, operations, team list |
+| **01.1** | Apps for Android, Windows and Linux |
 | 02 | Gate log: camp and worksite, entry, exit, protective equipment, notes, undo |
 | 03 | Who is where, time inside, reminders to rest |
 | 04 | Backups, handover to the next shift, joining the lists of two gates |
@@ -90,6 +126,10 @@ does not use positioning: it drains the battery and is unreliable in rubble.
 
 ## Not known yet
 
-How the app behaves in the strictest power saving modes of phones, and on real
-iPhones. The tests run in WebKit, the engine of Safari, but installing to the
-Home Screen can only be tried on a device.
+- How the app behaves in the strictest power saving modes of phones, and on real
+  iPhones. The tests run in WebKit, the engine of Safari, but installing to the
+  Home Screen can only be tried on a device.
+- Which phones refuse an app from outside a store, and what each maker calls it.
+- During 2027 Google will ask the makers of Android apps outside its store to
+  [register](https://developer.android.com/developer-verification). There is a
+  free kind of account for up to 50 devices.

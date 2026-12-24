@@ -40,6 +40,12 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: The page must not offer a file that is not there
+        run: |
+          repo=$(sed -n "s/^export const REPO = '\(.*\)';/\1/p" app/js/config.js)
+          for file in $(grep -o 'releases/latest/download/[a-z.-]*' app/js/install.js); do
+            curl --fail --silent --show-error --location --head --output /dev/null --write-out "%{http_code} %{url}\n" "$repo/$file"
+          done
       - name: Write the build into the app
         run: |
           sed -i "s/__BUILD__/${GITHUB_SHA::12}/" app/sw.js app/js/config.js

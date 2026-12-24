@@ -1,0 +1,105 @@
+# Builds the apps for phones and computers, and tries them there. Nothing is published from here:
+# the files of a release come from the run for its tag, and the Android app is signed by hand (android/sign.sh).
+name: apps
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [31, 33, 36] # Android 12 with an engine of 2021, 13 and 16
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install websocket-client
+      - run: android/build.sh "${GITHUB_SHA::12}"
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          # On a new phone Google's services replace themselves once, and Android closes every app that holds on to them.
+          # An engine of 2023 does so for its first half minute. If the phone's log gives this reason, the tests start over.
+          script: python -m unittest -v android.test_android || { grep "site_tally.*depends on provider com.google" android/build/shots/*.txt && python -m unittest -v android.test_android; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-${{ matrix.api-level }}
+          path: |
+            android/build/site-tally-*.apk
+            android/build/shots/
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          cache-on-failure: true
+      - run: pip install websocket-client
+      - run: desktop/build.sh "${GITHUB_SHA::12}"
+        shell: bash
+      - name: Install it
+        run: Start-Process (Get-ChildItem desktop/target/release/bundle/nsis/*-setup.exe) -ArgumentList /S -Wait
+      - run: python -m unittest -v desktop.test_desktop
+        env:
+          ERASE: "yes"
+          PYTHONUTF8: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows
+          path: |
+            desktop/target/release/bundle/nsis/*.exe
+            desktop/build/shots/
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          cache-on-failure: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkitgtk-webdriver xvfb dbus flatpak appstream-compose python3-websocket
+          flatpak remote-add --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.gnome.Platform//51
+      - run: desktop/build.sh "${GITHUB_SHA::12}"
+      - run: desktop/flatpak/pack.sh
+      - run: flatpak install --user --noninteractive desktop/build/site-tally.flatpak
+      - run: xvfb-run --auto-servernum dbus-run-session -- /usr/bin/python3 -m unittest -v desktop.test_desktop
+        env:
+          ERASE: "yes"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux
+          path: |
+            desktop/build/site-tally.flatpak
+            desktop/build/shots/

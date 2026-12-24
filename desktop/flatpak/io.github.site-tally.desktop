@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Site Tally
+Comment=Entry and exit log for search and rescue teams
+Comment[tr]=Arama kurtarma ekipleri için giriş çıkış defteri
+Exec=site-tally
+Icon=io.github.site-tally
+StartupWMClass=site-tally
+Categories=Office;
+Terminal=false

@@ -1,6 +1,7 @@
 import { NAME, VERSION } from '../config.js';
 import { ask, h, icon, once, toast } from '../ui.js';
 import { moment, t } from '../i18n.js';
+import { address, copy, share } from '../host.js';
 import { installed, separate } from '../install.js';
 import * as store from '../store.js';
 import * as updates from '../updates.js';
@@ -10,12 +11,10 @@ import { state } from './operation.js';
 let justTry = false; // where the installed app would not see these records: go on without installing
 
 /** Sends the address of the app, by the phone's own share menu if there is one. */
-export async function share() {
-  const url = location.origin + location.pathname;
-  if (navigator.share) {
-    await navigator.share({ title: NAME, text: t('share.text'), url }).catch(() => {}); // closed without sending
-  } else if (await navigator.clipboard?.writeText(url).then(() => true, () => false)) toast(t('share.copied'));
-  else await ask({ title: t('home.share'), yes: t('ok'), value: url });
+async function send() {
+  if (await share(NAME, t('share.text'))) return;
+  if (await copy(address())) toast(t('share.copied'));
+  else await ask({ title: t('home.share'), yes: t('ok'), value: address() });
 }
 
 const card = (op) => h('a', { class: 'card op', href: `#/op/${op.id}` },
@@ -43,7 +42,7 @@ export function home({ draw, restart }) {
       ],
       h('footer', {},
         h('p', { class: 'quiet' }, t('home.where')),
-        h('button', { class: 'plain', onclick: share }, icon('share'), t('home.share')),
+        h('button', { class: 'plain', onclick: send }, icon('share'), t('home.share')),
         h('a', { class: 'button plain', href: '#/about' }, `${t('about.title')} · ${VERSION}`)),
     ],
   };

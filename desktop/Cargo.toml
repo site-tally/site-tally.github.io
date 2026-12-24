@@ -1,0 +1,23 @@
+[package]
+name = "site-tally"
+version = "0.0.0" # the real one comes from app/js/config.js, see build.sh
+description = "Entry and exit log for search and rescue teams"
+license = "MIT"
+repository = "https://github.com/site-tally/site-tally.github.io"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+open = "5"
+tauri = "2.13"
+tauri-plugin-single-instance = "2.5"
+
+[profile.release] # small rather than quick to build
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

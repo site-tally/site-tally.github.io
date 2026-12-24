@@ -1,1 +1,5 @@
 __pycache__/
+android/build/
+desktop/build/
+desktop/target/
+desktop/gen/
