@@ -5,6 +5,7 @@ export default {
   'ok': 'Tamam',
   'save.failed': 'KAYDEDİLEMEDİ. Bunu kâğıda yazın.',
   'start.failed': 'Bu tarayıcı kayıt tutmaya izin vermiyor. Gizli sekmedeyseniz normal sekmede açın.',
+  'start.failed.app': 'Kayıtlar açılamadı. Cihazı yeniden başlatıp bir daha deneyin, bu arada kâğıt kullanın. Uygulamayı kaldırmayın: kayıtlar da silinir.',
 
   'role.search': 'Arama',
   'role.rescue': 'Kurtarma',

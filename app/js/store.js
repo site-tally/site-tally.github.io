@@ -44,7 +44,7 @@ export async function write(id, ...entries) {
 }
 
 export async function create(name, people = []) {
-  const id = crypto.randomUUID().slice(0, 8);
+  const id = db.randomId();
   await write(id, { kind: 'op.new', name }, ...additions(people));
   return id;
 }

@@ -981,13 +981,16 @@ class Install(AppTest):
 class Packaged(AppTest):
     """The same files inside an app of their own. android/ and desktop/ have tests of the real ones."""
 
-    def packaged(self):
+    def phone(self):
         context = self.device(tab=True, user_agent=ANDROID.replace("; K)", "; K; wv)"))
         context.add_init_script("""window.phone = {
             copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; },
             read() { return localStorage.file ?? ''; }, replace(text) { localStorage.file = text; },
             append(text) { if (localStorage.full) throw new Error('full'); localStorage.file = this.read() + text; } };""")
-        return self.show(context)
+        return context
+
+    def packaged(self):
+        return self.show(self.phone())
 
     def with_one_person(self):
         page = self.packaged()
@@ -1053,6 +1056,15 @@ class Packaged(AppTest):
         expect(self.status(page)).to_contain_text("1 operasyon, 1 satır")
         expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
         self.assertTrue(self.problems)
+        self.problems.clear()
+
+    def test_records_that_cannot_be_opened(self):
+        context = self.phone()
+        context.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('no', 'UnknownError'); };")
+        page = context.new_page()
+        page.goto(self.server.url)
+        expect(page.locator("#alarm")).to_contain_text("Uygulamayı kaldırmayın")
+        expect(page.locator("#view")).to_be_empty()
         self.problems.clear()
 
     def test_in_the_android_app(self):

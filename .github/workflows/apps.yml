@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: [32, 33, 36] # Android 12L, 13 and 16
+        api-level: [31, 33, 36] # Android 12 with an engine of 2021, 13 and 16
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

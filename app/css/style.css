@@ -59,7 +59,7 @@ header { position: sticky; top: 0; z-index: 1; }
 @keyframes appear { from { visibility: hidden; } }
 @keyframes leave { to { visibility: hidden; } }
 #toast {
-  position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2; translate: -50% 0; width: max-content;
+  position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2; transform: translateX(-50%); width: max-content;
   max-width: calc(100vw - 2rem); padding: .75rem 1rem; border-radius: .5rem; background: var(--ink); color: var(--ground);
   font-weight: 600; opacity: 0; visibility: hidden;
 }

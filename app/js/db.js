@@ -40,12 +40,15 @@ function open() {
 /** "strict" waits for the disk, so a record survives the battery dying a moment later. */
 const writing = async (...stores) => (await open()).transaction(stores, 'readwrite', { durability: 'strict' });
 
+/** Eight characters, for a device or an operation. */
+export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
 export async function deviceId() {
   const tx = await writing('meta');
   const finished = done(tx);
   let id;
   tx.objectStore('meta').get('device').onsuccess = (e) => {
-    id = e.target.result?.value ?? crypto.randomUUID().slice(0, 8);
+    id = e.target.result?.value ?? randomId();
     if (!e.target.result) tx.objectStore('meta').put({ key: 'device', value: id });
   };
   await finished;
