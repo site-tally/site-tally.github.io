@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.site-tally</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Site Tally</name>
+  <summary>Entry and exit log for search and rescue teams</summary>
+  <summary xml:lang="tr">Arama kurtarma ekipleri için giriş çıkış defteri</summary>
+  <developer id="io.github.site-tally">
+    <name>site-tally contributors</name>
+  </developer>
+  <description>
+    <p>Replaces the paper on which a safety officer writes down who goes in and out of the base and the worksite.</p>
+    <p xml:lang="tr">Güvenlik sorumlusunun kampa ve çalışma sahasına girip çıkanları yazdığı kâğıdın yerini alır.</p>
+    <p>It works without the internet and has no permission to use the network: what is written in it stays on this computer.</p>
+    <p xml:lang="tr">İnternetsiz çalışır ve ağa erişim izni yoktur: yazılanlar bu bilgisayarda kalır.</p>
+  </description>
+  <launchable type="desktop-id">io.github.site-tally.desktop</launchable>
+  <url type="homepage">https://site-tally.github.io/</url>
+  <url type="bugtracker">https://github.com/site-tally/site-tally.github.io/issues</url>
+  <url type="vcs-browser">https://github.com/site-tally/site-tally.github.io</url>
+  <content_rating type="oars-1.1" />
+</component>

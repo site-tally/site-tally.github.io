@@ -19,6 +19,9 @@ export async function load() {
   }
 }
 
+/** Whether the second copy, which only the apps keep, is complete. */
+export const copied = () => db.copied().catch(() => false);
+
 /** Calls back when another window of the app has written something. */
 export const onChange = (callback) => channel?.addEventListener('message', async () => { await load(); callback(); });
 

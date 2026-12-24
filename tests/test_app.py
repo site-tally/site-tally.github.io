@@ -952,10 +952,80 @@ class Install(AppTest):
 class Packaged(AppTest):
     """The same files inside an app of their own. android/ and desktop/ have tests of the real ones."""
 
-    def test_in_the_android_app(self):
+    def packaged(self):
         context = self.device(user_agent=ANDROID.replace("; K)", "; K; wv)"))
-        context.add_init_script("""window.phone = { copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; } };""")
-        page = self.show(context)
+        context.add_init_script("""window.phone = {
+            copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; },
+            read() { return localStorage.file ?? ''; }, replace(text) { localStorage.file = text; },
+            append(text) { if (localStorage.full) throw new Error('full'); localStorage.file = this.read() + text; } };""")
+        return self.show(context)
+
+    def with_one_person(self):
+        page = self.packaged()
+        self.new_operation(page)
+        self.paste(page, "Ahmet Örnek - Arama")
+        self.press(page, "1 kişiyi ekle")
+        self.title(page, "Tatbikat")
+        return page
+
+    def status(self, page):
+        page.evaluate("location.hash = '#/about'")
+        self.title(page, "Uygulama durumu")
+        return page.locator("dl")
+
+    def test_what_the_database_loses_comes_back(self):
+        page = self.with_one_person()
+        before = self.stored(page)
+        page.evaluate("""() => new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase('site-tally'); request.onsuccess = resolve; request.onerror = reject; })""")
+        page.reload()
+        self.title(page, "Tatbikat")
+        self.assertEqual(self.roster(page), {"Arama": ["Ahmet Örnek"]})
+        self.assertEqual(self.stored(page), before)
+
+    def test_what_the_file_loses_comes_back(self):
+        page = self.with_one_person()
+        whole = page.evaluate("localStorage.file")
+        page.evaluate("localStorage.file = localStorage.file.slice(0, -9)")  # the power went while it was written
+        self.press(page, "Kişi ekle", "link")
+        self.add(page, "Berk Örnek", "Arama")
+        page.reload()
+        expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
+        lines = page.evaluate("""localStorage.file.split('\\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })""")
+        self.assertEqual(sorted(e["seq"] for e in lines), [1, 2, 3])
+        self.assertIn(whole.splitlines()[-1], page.evaluate("localStorage.file"))
+
+    def test_a_deleted_operation_leaves_no_names(self):
+        page = self.with_one_person()
+        self.press(page, "Geri")
+        self.new_operation(page, "Kalan")
+        self.press(page, "Geri")
+        page.locator(".op", has_text="Tatbikat").click()
+        self.press(page, "Operasyonu bitir")
+        self.press(page, "Bitir")
+        self.press(page, "Sil")
+        self.press(page, "Kalıcı olarak sil")
+        expect(page.locator(".op .name")).to_have_text("Kalan")
+        self.assertNotRegex(page.evaluate("localStorage.file"), "Ahmet|Tatbikat")
+        page.reload()
+        expect(page.locator(".op .name")).to_have_text("Kalan")
+
+    def test_no_room_for_the_second_copy(self):
+        """It never stands in the way of the record itself, but the status says so."""
+        page = self.packaged()
+        page.evaluate("localStorage.full = 'yes'")
+        self.new_operation(page)
+        expect(page.locator("#alarm")).to_be_empty()
+        expect(self.status(page)).to_contain_text("İkinci kopya yazılamıyor")
+        page.evaluate("localStorage.removeItem('full')")
+        page.reload()
+        expect(self.status(page)).to_contain_text("1 operasyon, 1 satır")
+        expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
+        self.assertTrue(self.problems)
+        self.problems.clear()
+
+    def test_in_the_android_app(self):
+        page = self.packaged()
         expect(page.locator(".install")).to_have_count(0)
         self.new_operation(page)
         page.evaluate("phone.copy('Ahmet Örnek - Arama')")

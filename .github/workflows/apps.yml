@@ -36,11 +36,69 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
-          script: python -m unittest discover -v android
+          script: python -m unittest -v android.test_android
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-${{ matrix.api-level }}
           path: |
-            android/build/*.apk
+            android/build/site-tally-*.apk
             android/build/shots/
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: pip install websocket-client
+      - run: cd desktop && cargo generate-lockfile
+        shell: bash
+      - run: desktop/build.sh "${GITHUB_SHA::12}"
+        shell: bash
+      - name: Install it
+        run: Start-Process (Get-ChildItem desktop/target/release/bundle/nsis/*-setup.exe) -ArgumentList /S -Wait
+      - run: python -m unittest -v desktop.test_desktop
+        env:
+          ERASE: "yes"
+          PYTHONUTF8: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows
+          path: |
+            desktop/target/release/bundle/nsis/*.exe
+            desktop/build/shots/
+            desktop/Cargo.lock
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkit2gtk-driver xvfb dbus flatpak appstream-compose python3-websocket
+          flatpak remote-add --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.gnome.Platform//51
+      - run: cd desktop && cargo generate-lockfile
+      - run: desktop/build.sh "${GITHUB_SHA::12}"
+      - run: desktop/flatpak/pack.sh
+      - run: flatpak install --user --noninteractive desktop/build/site-tally.flatpak
+      - run: xvfb-run --auto-servernum dbus-run-session -- /usr/bin/python3 -m unittest -v desktop.test_desktop
+        env:
+          ERASE: "yes"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux
+          path: |
+            desktop/build/site-tally.flatpak
+            desktop/build/shots/
+            desktop/Cargo.lock

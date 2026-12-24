@@ -17,8 +17,9 @@ export function about() {
     [t('about.records'), t('about.records.count', store.size())],
     [t('about.browser'), browser()],
   ].map(([name, value]) => h('div', {}, h('dt', {}, name), value === kept ? kept : h('dd', {}, value))));
-  (navigator.storage?.persisted?.() ?? Promise.resolve(false))
-    .then((yes) => { kept.textContent = t(yes ? 'about.kept.yes' : 'about.kept.no'); });
+  (packaged ? store.copied() : navigator.storage?.persisted?.() ?? Promise.resolve(false)).then((yes) => {
+    kept.textContent = t(packaged ? (yes ? 'about.kept.twice' : 'about.kept.once') : yes ? 'about.kept.yes' : 'about.kept.no');
+  });
   const copy = async () => {
     const text = [...facts.children].map((fact) => [...fact.children].map((x) => x.textContent).join(': ')).join('\n');
     if (await copyText(text)) toast(t('about.copied'));

@@ -129,6 +129,8 @@ export default {
   'about.kept': 'Kayıtların korunması',
   'about.kept.yes': 'Kalıcı. Yer azalsa da tarayıcı silmez.',
   'about.kept.no': 'Yer azalırsa tarayıcı silebilir. Uygulamayı kurmak bu riski azaltır.',
+  'about.kept.twice': 'Kalıcı. Her satır iki ayrı yere yazılır.',
+  'about.kept.once': 'İkinci kopya yazılamıyor. Cihazda yer açıp uygulamayı yeniden açın.',
   'about.records': 'Kayıtlar',
   'about.records.count': '{operations} operasyon, {events} satır',
   'about.browser': 'Tarayıcı',

@@ -1,6 +1,6 @@
 """Tries the Android app on an emulator that is running.
 
-    ANDROID_HOME=… android/build.sh && pip install websocket-client && python -m unittest discover android
+    ANDROID_HOME=… android/build.sh && pip install websocket-client && python -m unittest android.test_android
 
 It starts by removing the app with its records, so it refuses to run on a real phone.
 Everybody in it is made up.
@@ -10,25 +10,13 @@ import re
 import subprocess
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 
-import websocket
+from tests.page import MESSAGE, DevTools, wait
 
 HERE = Path(__file__).resolve().parent
 APP = "io.github.site_tally"
 SHOTS = HERE / "build" / "shots"
-MESSAGE = """Kurtarma:
-1- Ahmet Örnek
-2- Berk Örnek 0500 000 00 00
-Arama: Ceren Örnek, Deniz Örnek
-Elif Örnek - Medikal
-İpek Örnek (misafir) - Örnek Belediyesi"""
-HELP = """const until = async (what) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await new Promise((r) => setTimeout(r, 25)); }
-    throw new Error('did not happen: ' + what); };
-  const $ = (q) => document.querySelector(q);
-  const press = (text) => [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === text).click();
-"""
 
 
 def adb(*args, check=True):
@@ -42,16 +30,6 @@ def shell(command, check=True):
     return adb("shell", command, check=check)
 
 
-def wait(what, seconds=30):
-    end = time.time() + seconds
-    while time.time() < end:
-        value = what()
-        if value:
-            return value
-        time.sleep(.3)
-    raise AssertionError(f"did not happen within {seconds} s")
-
-
 class Android(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -59,7 +37,6 @@ class Android(unittest.TestCase):
             raise RuntimeError("This is not an emulator. The tests delete records, so they do not run on a real phone.")
         SHOTS.mkdir(parents=True, exist_ok=True)
         shell("settings put secure immersive_mode_confirmations confirmed")
-        shell("settings put system accelerometer_rotation 0")
 
     def setUp(self):
         self.page = None
@@ -74,6 +51,7 @@ class Android(unittest.TestCase):
     # Helpers
 
     def picture(self, name):
+        time.sleep(1)  # the emulator draws slowly
         with open(SHOTS / f"{shell('getprop ro.build.version.sdk')}-{name}.png", "wb") as file:
             subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=file, timeout=30)
 
@@ -87,27 +65,11 @@ class Android(unittest.TestCase):
             self.page.close()
         pid = wait(lambda: shell(f"pidof {APP}", check=False))
         adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
-
-        def address():
-            try:
-                pages = json.load(urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=5))
-            except OSError:
-                return None
-            return next((p["webSocketDebuggerUrl"] for p in pages if p["type"] == "page" and "appassets" in p["url"]), None)
-
-        self.page = websocket.create_connection(wait(address), suppress_origin=True, timeout=30)
+        self.page = DevTools(9333, "appassets")
         self.js("await until(() => $('h1'));")
 
     def js(self, code):
-        """Runs code in the page and gives back what it returns."""
-        self.page.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {
-            "expression": f"(async () => {{ {HELP} {code} }})()", "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
-        while (answer := json.loads(self.page.recv())).get("id") != 1:
-            pass
-        result = answer["result"]
-        if "exceptionDetails" in result:
-            raise AssertionError(result["exceptionDetails"]["exception"].get("description"))
-        return result["result"].get("value")
+        return self.page.js(code)
 
     def title(self):
         return self.js("return $('h1').textContent;")
@@ -149,8 +111,37 @@ class Android(unittest.TestCase):
         self.js("$('.op').click(); await until(() => $('.part .count')?.textContent === '6 kişi');")
         self.js("history.back(); await until(() => $('.op')); press([...document.querySelectorAll('a')].at(-1).textContent.trim()); await until(() => $('dl'));")
         print("\n" + self.js("return [...document.querySelectorAll('dl > div')].map((d) => [...d.children].map((x) => x.textContent).join(': ')).join('\\n');"))
-        print("persisted:", self.js("return await navigator.storage.persisted();"), "| asked:", self.js("return await navigator.storage.persist();"),
-              "| estimate:", self.js("const e = await navigator.storage.estimate(); return `${e.usage} of ${e.quota}`;"))
+        self.assertIn("Her satır iki ayrı yere yazılır", self.js("await until(() => !$('dl').textContent.includes('…')); return $('dl').textContent;"))
+
+    def test_records_come_back_when_the_engine_has_cleared_its_databases(self):
+        self.open()
+        self.new_operation()
+        shell(f"am force-stop {APP}")
+        self.assertIn("IndexedDB", shell(f"run-as {APP} ls app_webview/Default"))
+        shell(f"run-as {APP} rm -r app_webview/Default/IndexedDB")
+        self.open()
+        self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+
+    def test_the_page_is_drawn_anew_after_a_crash(self):
+        self.open()
+        self.new_operation()
+        first = shell(f"pidof {APP}")
+        self.page.send("Page.crash")
+        time.sleep(2)
+        self.connect()
+        self.js("await until(() => $('h1').textContent === 'Tatbikat');")
+        self.assertEqual(shell(f"pidof {APP}"), first)
+
+    def test_nightfall_keeps_what_is_typed(self):
+        self.open()
+        self.js("press('Yeni operasyon'); (await until(() => $('#name'))).value = 'Yarım kal';")
+        try:
+            for night in ("yes", "no"):
+                shell(f"cmd uimode night {night}")
+                self.js(f"await until(() => matchMedia('(prefers-color-scheme: dark)').matches === {json.dumps(night == 'yes')});")
+                self.assertEqual(self.js("return $('#name').value;"), "Yarım kal")
+        finally:
+            shell("cmd uimode night no")
 
     def test_back(self):
         self.open()
@@ -179,12 +170,12 @@ class Android(unittest.TestCase):
         self.open()
         self.js("press('Yeni operasyon'); (await until(() => $('#name'))).value = 'Yarım kal';")
         try:
-            shell("settings put system user_rotation 1")
+            shell("wm user-rotation lock 1")
             self.js("await until(() => innerWidth > innerHeight);")
             self.assertEqual(self.js("return $('#name').value;"), "Yarım kal")
             self.picture("sideways")
         finally:
-            shell("settings put system user_rotation 0")
+            shell("wm user-rotation lock 0")
 
     def test_the_keyboard_covers_nothing(self):
         self.open()

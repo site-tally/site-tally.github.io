@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -24,7 +25,11 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Map;
 
 /**
@@ -45,12 +50,13 @@ public final class Main extends Activity {
         super.onCreate(state);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.bar)); // until the page is there; white would blind at night
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        web.setWebViewClient(new Files());
+        web.setWebViewClient(new Pages());
         web.addJavascriptInterface(new Phone(), "phone");
 
         FrameLayout frame = new FrameLayout(this);
@@ -82,6 +88,13 @@ public final class Main extends Activity {
         web.saveState(state);
     }
 
+    /** Day turned into night (values-night/): the page follows without starting again, so nothing half typed is lost. */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        getTheme().applyStyle(R.style.App, true);
+    }
+
     @Override
     protected void onDestroy() {
         web.destroy();
@@ -102,7 +115,7 @@ public final class Main extends Activity {
         });
     }
 
-    private final class Files extends WebViewClient {
+    private final class Pages extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String path = request.getUrl().getPath();
@@ -158,6 +171,35 @@ public final class Main extends Activity {
             ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
             CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(Main.this);
             return text == null ? "" : text.toString();
+        }
+
+        // Every event a second time, one on each line (app/js/db.js). Where the phone cannot do it, the page hears of it.
+
+        private final File records = new File(getFilesDir(), "records.jsonl");
+
+        @JavascriptInterface
+        public String read() throws IOException {
+            return records.exists() ? new String(Files.readAllBytes(records.toPath()), StandardCharsets.UTF_8) : "";
+        }
+
+        @JavascriptInterface
+        public void append(String text) throws IOException {
+            write(records, text, true);
+        }
+
+        @JavascriptInterface
+        public void replace(String text) throws IOException {
+            File fresh = new File(getFilesDir(), "records.new");
+            write(fresh, text, false);
+            if (!fresh.renameTo(records)) throw new IOException("The old file could not be replaced");
+        }
+
+        /** Returns when the text is on the disk, not before. */
+        private void write(File file, String text, boolean append) throws IOException {
+            try (FileOutputStream out = new FileOutputStream(file, append)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                out.getFD().sync();
+            }
         }
     }
 }
