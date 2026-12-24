@@ -45,7 +45,9 @@ and shows the steps.
 | Mac | the page itself | in Safari: File, Add to Dock |
 | Chromebook and others | the page itself | one button in Chrome |
 
-- The files for Windows and Linux are for 64-bit computers (x86-64).
+- The files for Windows and Linux are for 64-bit computers (x86-64). On Android the
+  Play Store has to keep the engine up to date: Chrome on Android 8 and 9, *Android
+  System WebView* on newer ones. If it is too old, the app says so.
 - **Warnings:** the files do not come from a store, so Android and Windows warn
   about them. Newer Samsung phones refuse them until *Auto Blocker* is off:
   Settings, Security and privacy, Auto Blocker.
@@ -99,7 +101,7 @@ android/build.sh                               # needs the Android SDK and a JDK
 desktop/build.sh                               # needs Rust and Node
 ```
 
-GitHub Actions builds the apps for every change and tries them on two virtual
+GitHub Actions builds the apps for every change and tries them on three virtual
 Android phones, on Windows and on Linux.
 
 ## Licence

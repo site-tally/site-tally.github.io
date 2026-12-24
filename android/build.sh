@@ -16,7 +16,7 @@ mkdir -p build/assets build/java build/classes
 cp -r ../app build/assets/app
 rm build/assets/app/sw.js # keeps web pages on a device; here the files are on it already
 sed -i "s/__BUILD__/$build/" build/assets/app/js/config.js
-sed -i 's|<p id="stuck">[^<]*</p>|<p id="stuck">Uygulama açılamadı. Play Store'"'"'da "Android System WebView" uygulamasını güncelleyin. Kayıtlarınız durur.</p>|' build/assets/app/index.html
+sed -i 's|<p id="stuck">[^<]*</p>|<p id="stuck">Uygulama açılamadı. Play Store'"'"'da "Chrome" ve "Android System WebView" uygulamalarını güncelleyin. Kayıtlarınız durur.</p>|' build/assets/app/index.html
 grep -q 'Android System WebView' build/assets/app/index.html
 
 "$tools/aapt2" compile --dir res -o build/res.zip
