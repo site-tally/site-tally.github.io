@@ -111,7 +111,11 @@ class Linux:
         self.ask(f"{self.session}/element/{next(iter(found.values()))}/click", post=True)
 
     def picture(self, file):
-        file.write_bytes(base64.b64decode(self.ask(self.session + "/screenshot")))
+        """What the window shows. It comes a moment after the page, but it has to come: an empty one is under 5 KB."""
+        def shown():
+            png = base64.b64decode(self.ask(self.session + "/screenshot"))
+            return len(png) > 10_000 and png
+        file.write_bytes(wait(shown))
 
     def again(self):
         return subprocess.run(["flatpak", "run", APP], timeout=30).returncode
