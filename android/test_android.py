@@ -32,6 +32,15 @@ def shell(command, check=True):
     return adb("shell", command, check=check)
 
 
+def logcat():
+    """What the phone has written down. The tool gives up now and then, when lines come faster than it reads."""
+    for _ in range(5):
+        done = subprocess.run(["adb", "logcat", "-d"], capture_output=True, timeout=120)
+        if done.returncode == 0:
+            break
+    return done.stdout.decode(errors="replace")
+
+
 class Android(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -43,7 +52,7 @@ class Android(unittest.TestCase):
 
     def setUp(self):
         self.page = None
-        adb("logcat", "-c")
+        adb("logcat", "-c", check=False)
         shell("am force-stop com.android.chrome")  # opened by an earlier test, it would come to the front late
         shell("input keyevent HOME")
         adb("uninstall", APP, check=False)
@@ -54,7 +63,7 @@ class Android(unittest.TestCase):
         self.picture(name)
         if self.page:
             self.page.close()
-        log = adb("logcat", "-d")
+        log = logcat()
         (SHOTS / f"{self.system}-{name}.txt").write_text(log)
         self.assertEqual(re.findall(rf"FATAL EXCEPTION.*\n.*{re.escape(APP)}.*|ANR in {re.escape(APP)}.*", log), [])
 

@@ -1,4 +1,4 @@
-# Site Tally 01
+# Site Tally 01.1
 
 An entry and exit log for search and rescue teams, for the person who stands at
 the gate of the camp (BoO) or of a collapsed building with a sheet of paper. It
@@ -6,12 +6,12 @@ is meant to answer three questions at any moment: who is inside, since when, and
 is anybody missing. It is free, works without a connection, and sends nothing
 anywhere.
 
-**Open it:** <https://site-tally.github.io/>
+**Get it:** <https://site-tally.github.io/> for Android, Windows, Linux, iPhone,
+iPad and Mac
 
 > **This is a trial version and does not replace paper.** The project grows
-> version by version. **01** installs, opens without a connection and keeps
-> operations and their team lists. The gate log itself comes in 02. See
-> [the plan](docs/DESIGN.md#versions).
+> version by version. So far it keeps operations and their team lists. The gate
+> log itself comes in 02. See [the plan](docs/DESIGN.md#versions).
 
 The interface is in Turkish for now; English follows in 07.
 
@@ -33,23 +33,39 @@ The interface is in Turkish for now; English follows in 07.
 
 ## Install
 
-Open the address above.
+Open <https://site-tally.github.io/> on the device. The page offers what fits it
+and shows the steps.
 
-- **Android:** press *Yükle* (install) and confirm.
-- **Computer (Chrome, Edge):** the same button.
-- **iPhone, iPad:** Safari does not allow such a button, so the page shows the
-  three steps with pictures: Share, Add to Home Screen, Add.
-- **Firefox:** use it as a normal page or a bookmark.
+| Device | What you get | How |
+|---|---|---|
+| Android phone or tablet, 8.0 or newer | an app, `site-tally.apk` | download, open, allow the source once, *Yükle* |
+| Windows 10 or 11 | an app, `site-tally-setup.exe` | download, open; no administrator needed |
+| Linux | an app, `site-tally.flatpak` | download, open in the software centre |
+| iPhone, iPad | the page itself | in Safari: Share, Add to Home Screen, Add |
+| Mac | the page itself | in Safari: File, Add to Dock |
+| Chromebook and others | the page itself | one button in Chrome |
 
-After the first visit it opens without a connection.
+- **Warnings:** the files do not come from a store, so Android and Windows warn
+  about them. Newer Samsung phones refuse them until *Auto Blocker* is off:
+  Settings, Security and privacy, Auto Blocker.
+- **No connection at the site:** the three files install without one, so a phone
+  or a memory stick can pass them on. They are all on the
+  [release page](https://github.com/site-tally/site-tally.github.io/releases/latest).
+- **New versions:** the apps have no way to look for them. *Uygulama durumu*
+  (app status) links to the page; install the new file over the old one, and the
+  records stay. The installed page updates itself, but never during an operation.
+- **Moving over:** an installed app does not see records made in the browser.
 
 ## Your data
 
-- Records stay in the browser's database on the device. The page's security
-  policy does not let it connect to anything, and a test checks that no request
-  goes anywhere else. There is no account and no server.
-- The repository and the published page hold the code only.
-- Clearing the browser's site data, or removing the app, can delete the records.
+- Records stay on the device. There is no account and no server. The page's
+  security policy does not let it connect to anything, and a test checks that no
+  request goes anywhere else. The Android and Linux apps do not even have
+  permission to use the network.
+- The apps write every record to two places: a database and a file of their own.
+  If one is lost, the other brings it back.
+- The repository and the published files hold the program only.
+- Removing the app, or clearing the browser's site data, deletes the records.
   Backup files come in 04. Until then, do not keep anything here that you cannot
   afford to lose.
 - You decide whose names you type in. Follow the data protection rules of your
@@ -57,20 +73,31 @@ After the first visit it opens without a connection.
 
 ## Your own copy
 
-The app is the `app/` folder: static files, with no build step. Any web host
+The program is the `app/` folder: static files, with no build step. Any web host
 with HTTPS will do. To publish a fork with GitHub Pages, set *Settings → Pages →
 Source* to *GitHub Actions* and push to `main`. Give each app its own address:
 apps under one address share one storage in the browser.
 
+For apps of your own, change the addresses in `app/js/config.js` and the names in
+`android/` and `desktop/` that contain `site-tally` or `site_tally`, and sign the
+Android app with your own key.
+
 ## Development
 
-Plain JavaScript modules, no dependencies. [How it works](docs/DESIGN.md).
+Plain JavaScript modules without dependencies, and two thin shells around them.
+[How it works](docs/DESIGN.md).
 
 ```
 python -m http.server --directory app 8000     # then open http://localhost:8000
 pip install playwright && python -m playwright install chromium
 python -m unittest discover tests
+
+android/build.sh                               # needs the Android SDK and a JDK
+desktop/build.sh                               # needs Rust and Node
 ```
+
+GitHub Actions builds the apps for every change and tries them on two virtual
+Android phones, on Windows and on Linux.
 
 ## Licence
 

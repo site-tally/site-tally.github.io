@@ -686,6 +686,10 @@ class Keeping(AppTest):
                 page.evaluate("""() => { (async () => { const db = await import('./js/db.js');
                   for (;;) { const [event] = await db.append('x', 'aa', [{ kind: 'op.new', name: 'A' }]); console.log(event.seq); } })(); }""")
                 page.wait_for_timeout(600)
+                for _ in range(400):  # a slow disk needs longer for a handful of records
+                    if len(reported) > 5:
+                        break
+                    page.wait_for_timeout(50)
                 for entry in Path("/proc").glob("[0-9]*/cmdline"):
                     try:
                         if profile.encode() in entry.read_bytes():

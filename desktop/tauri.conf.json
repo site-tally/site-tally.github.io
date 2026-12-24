@@ -15,6 +15,9 @@
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/sidebar.bmp",
+        "headerImage": "icons/header.bmp",
         "installMode": "currentUser",
         "languages": ["Turkish", "English"]
       }

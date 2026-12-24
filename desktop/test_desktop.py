@@ -6,6 +6,7 @@ It deletes the records of the app, so it asks for ERASE=yes. Needs websocket-cli
 and WebKitWebDriver on Linux. Everybody in it is made up.
 """
 import base64
+import contextlib
 import json
 import os
 import shutil
@@ -29,13 +30,20 @@ class Windows:
     program = folder / "Site Tally" / "site-tally.exe"
     data = folder / APP
     databases = data / "EBWebView" / "Default" / "IndexedDB"
+    # Where the engine, WebView2, looks for more arguments for this program: here, a port for the tests. An
+    # administrator's program, as on GitHub, listens to the settings of the whole computer only.
+    setting = [r"HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments", "/v", "site-tally.exe", "/f"]
 
     def start(self):
-        subprocess.Popen([self.program], env={**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9333"})
+        subprocess.run(["reg", "add", *self.setting, "/d", "--remote-debugging-port=9333"], check=True, capture_output=True)
+        self.process = subprocess.Popen([self.program])
         self.page = DevTools(9333, "tauri.localhost")
 
     def js(self, code):
         return self.page.js(code)
+
+    def click(self, link):
+        self.js(f"press({json.dumps(link)});")
 
     def picture(self, file):
         self.page.send("Page.captureScreenshot")
@@ -44,12 +52,10 @@ class Windows:
     def again(self):
         return subprocess.run([self.program], timeout=30).returncode
 
-    def running(self):
-        return "site-tally.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout
-
     def kill(self):
+        subprocess.run(["reg", "delete", *self.setting], capture_output=True)
         subprocess.run(["taskkill", "/F", "/T", "/IM", "site-tally.exe"], capture_output=True)
-        wait(lambda: not self.running())
+        self.process.wait(30)
         time.sleep(1)  # the engine's own programs let go of their files
 
     def opened(self):
@@ -59,7 +65,7 @@ class Windows:
 
 class Linux:
     data = Path.home() / ".var" / "app" / APP
-    databases = data / "data" / APP
+    databases = data / "data" / APP / "databases"
 
     def __init__(self):
         self.fake = Path(tempfile.mkdtemp())
@@ -70,8 +76,16 @@ class Linux:
             (self.fake / name).write_text(text)
             (self.fake / name).chmod(0o755)
 
-    def ask(self, path, **body):
-        request = urllib.request.Request(f"http://127.0.0.1:4444{path}", json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
+    @contextlib.contextmanager
+    def plain(self):
+        """The app as a user has it. Under the test driver its engine keeps databases in the memory only."""
+        subprocess.Popen(["flatpak", "run", APP])
+        yield
+        subprocess.run(["flatpak", "kill", APP], capture_output=True)
+        wait(lambda: not self.running())
+
+    def ask(self, path, post=False, **body):
+        request = urllib.request.Request(f"http://127.0.0.1:4444{path}", json.dumps(body).encode() if body or post else None, {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=60) as answer:
             return json.load(answer)["value"]
 
@@ -94,6 +108,11 @@ class Linux:
         if "error" in value:
             raise AssertionError(value["error"])
         return value.get("value")
+
+    def click(self, link):
+        """A real click: the engine opens no window for a script."""
+        found = self.ask(self.session + "/element", using="link text", value=link)
+        self.ask(f"{self.session}/element/{next(iter(found.values()))}/click", post=True)
 
     def picture(self, file):
         file.write_bytes(base64.b64decode(self.ask(self.session + "/screenshot")))
@@ -154,16 +173,27 @@ class Desktop(unittest.TestCase):
         self.assertIn("Bilgisayar uygulaması", facts)
         self.assertIn("Her satır iki ayrı yere yazılır", facts)
 
+    @unittest.skipUnless(sys.platform == "win32", "see the next test")
     def test_records_come_back_when_the_engine_has_cleared_its_databases(self):
         self.new_operation()
         self.app.kill()
-        found = [p for p in self.app.databases.rglob("*") if p.is_file() and p.name != "records.jsonl"]
-        print("\n" + "\n".join(str(p.relative_to(self.app.data)) for p in found[:40]))
-        self.assertTrue(found)
-        for file in found:
-            file.unlink()
+        self.assertTrue(any(self.app.databases.iterdir()))
+        shutil.rmtree(self.app.databases)
         self.open()
         self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+
+    @unittest.skipUnless(sys.platform == "linux", "see the test before")
+    def test_either_copy_brings_back_the_other(self):
+        self.new_operation()
+        self.app.kill()
+        file = self.app.data / "data" / APP / "records.jsonl"
+        line = next(text for text in file.read_text().splitlines() if "Tatbikat" in text)
+        with self.app.plain():  # from the file into a new database
+            wait(lambda: any(b"Tatbikat" in f.read_bytes() or "Tatbikat".encode("utf-16-le") in f.read_bytes() for f in self.app.databases.rglob("*.sqlite3*")))
+        file.unlink()
+        with self.app.plain():  # and from there into a new file
+            wait(lambda: file.exists() and line in file.read_text().splitlines())
+        self.app.start()
 
     @unittest.skipUnless(sys.platform == "win32", "Flatpak keeps the records of an app apart from the app")
     def test_an_update_keeps_the_records(self):
@@ -182,7 +212,7 @@ class Desktop(unittest.TestCase):
     def test_nothing_leaves_and_links_open_in_the_browser(self):
         self.assertEqual(self.js("return await fetch('https://example.org/').then(() => 'sent', () => 'refused');"), "refused")
         before = self.js("location.hash = '#/about'; await until(() => $('dl')); return location.href;")
-        self.js("press('Kaynak kod ve kılavuz');")
+        self.app.click("Kaynak kod ve kılavuz")
         wait(lambda: "https://github.com/site-tally/site-tally.github.io" in self.app.opened())
         self.assertEqual(self.js("return location.href;"), before)
 
