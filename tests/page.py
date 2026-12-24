@@ -50,6 +50,8 @@ class DevTools:
         self.send("Runtime.evaluate", expression=f"(async () => {{ {HELP} {code} }})()", awaitPromise=True, returnByValue=True, userGesture=True)
         while (answer := json.loads(self.socket.recv())).get("id") != 1:
             pass
+        if "error" in answer:  # for one, the page was just being replaced
+            raise ConnectionError(answer["error"]["message"])
         result = answer["result"]
         if "exceptionDetails" in result:
             raise AssertionError(result["exceptionDetails"]["exception"].get("description"))

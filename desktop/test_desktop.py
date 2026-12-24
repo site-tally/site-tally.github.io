@@ -6,7 +6,6 @@ It deletes the records of the app, so it asks for ERASE=yes. Needs websocket-cli
 and WebKitWebDriver on Linux. Everybody in it is made up.
 """
 import base64
-import contextlib
 import json
 import os
 import shutil
@@ -29,6 +28,7 @@ class Windows:
     folder = Path(os.environ.get("LOCALAPPDATA", "."))
     program = folder / "Site Tally" / "site-tally.exe"
     data = folder / APP
+    file = data / "records.jsonl"
     databases = data / "EBWebView" / "Default" / "IndexedDB"
     # Where the engine, WebView2, looks for more arguments for this program: here, a port for the tests. An
     # administrator's program, as on GitHub, listens to the settings of the whole computer only.
@@ -65,6 +65,7 @@ class Windows:
 
 class Linux:
     data = Path.home() / ".var" / "app" / APP
+    file = data / "data" / APP / "records.jsonl"
     databases = data / "data" / APP / "databases"
 
     def __init__(self):
@@ -75,14 +76,6 @@ class Linux:
         for name, text in (("app", f"#!/bin/sh\nexec {run}\n"), ("xdg-open", f'#!/bin/sh\necho "$1" >> {self.fake}/opened\n')):
             (self.fake / name).write_text(text)
             (self.fake / name).chmod(0o755)
-
-    @contextlib.contextmanager
-    def plain(self):
-        """The app as a user has it. Under the test driver its engine keeps databases in the memory only."""
-        subprocess.Popen(["flatpak", "run", APP])
-        yield
-        subprocess.run(["flatpak", "kill", APP], capture_output=True)
-        wait(lambda: not self.running())
 
     def ask(self, path, post=False, **body):
         request = urllib.request.Request(f"http://127.0.0.1:4444{path}", json.dumps(body).encode() if body or post else None, {"Content-Type": "application/json"})
@@ -151,7 +144,7 @@ class Desktop(unittest.TestCase):
 
     def open(self):
         self.app.start()
-        self.js("await until(() => $('h1'));")
+        wait(lambda: self.js("return Boolean(await until(() => $('h1')));"))  # the first try may meet a page that is still loading
 
     def js(self, code):
         return self.app.js(code)
@@ -173,27 +166,19 @@ class Desktop(unittest.TestCase):
         self.assertIn("Bilgisayar uygulaması", facts)
         self.assertIn("Her satır iki ayrı yere yazılır", facts)
 
-    @unittest.skipUnless(sys.platform == "win32", "see the next test")
-    def test_records_come_back_when_the_engine_has_cleared_its_databases(self):
-        self.new_operation()
-        self.app.kill()
-        self.assertTrue(any(self.app.databases.iterdir()))
-        shutil.rmtree(self.app.databases)
-        self.open()
-        self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
-
-    @unittest.skipUnless(sys.platform == "linux", "see the test before")
     def test_either_copy_brings_back_the_other(self):
         self.new_operation()
-        self.app.kill()
-        file = self.app.data / "data" / APP / "records.jsonl"
-        line = next(text for text in file.read_text().splitlines() if "Tatbikat" in text)
-        with self.app.plain():  # from the file into a new database
-            wait(lambda: any(b"Tatbikat" in f.read_bytes() or "Tatbikat".encode("utf-16-le") in f.read_bytes() for f in self.app.databases.rglob("*.sqlite3*")))
-        file.unlink()
-        with self.app.plain():  # and from there into a new file
-            wait(lambda: file.exists() and line in file.read_text().splitlines())
-        self.app.start()
+        for lost in (self.app.databases, self.app.file):
+            with self.subTest(lost.name):
+                self.app.kill()
+                self.assertTrue(lost.exists())
+                if lost.is_dir():
+                    shutil.rmtree(lost)
+                else:
+                    lost.unlink()
+                self.open()
+                self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+                self.assertIn("Tatbikat", self.app.file.read_text(encoding="utf-8"))
 
     @unittest.skipUnless(sys.platform == "win32", "Flatpak keeps the records of an app apart from the app")
     def test_an_update_keeps_the_records(self):

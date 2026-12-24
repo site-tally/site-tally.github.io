@@ -897,6 +897,7 @@ class Install(AppTest):
         page = self.tab(MAC)
         expect(page.locator(".steps li")).to_have_count(2)
         expect(page.locator(".install")).to_contain_text("Dock'a Ekle")
+        expect(page.locator("#view")).to_contain_text("Bu sayfada açtığınız kayıtlar kurulan uygulamaya geçmez")
         expect(page.get_by_role("link", name="Uygulamayı indir")).to_have_count(0)
 
     def test_one_button(self):
@@ -1017,10 +1018,11 @@ class Packaged(AppTest):
         page.evaluate("localStorage.file = localStorage.file.slice(0, -9)")  # the power went while it was written
         self.press(page, "Kişi ekle", "link")
         self.add(page, "Berk Örnek", "Arama")
+        lines = """localStorage.file.split('\\n').flatMap((l) => { try { return [JSON.parse(l).seq]; } catch { return []; } }).sort()"""
+        page.wait_for_function(f"{lines}.join() === '1,3'")  # what comes after the broken line is whole
         page.reload()
         expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
-        lines = page.evaluate("""localStorage.file.split('\\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } })""")
-        self.assertEqual(sorted(e["seq"] for e in lines), [1, 2, 3])
+        self.assertEqual(page.evaluate(lines), [1, 2, 3])
         self.assertIn(whole.splitlines()[-1], page.evaluate("localStorage.file"))
 
     def test_a_deleted_operation_leaves_no_names(self):
@@ -1035,6 +1037,7 @@ class Packaged(AppTest):
         self.press(page, "Kalıcı olarak sil")
         expect(page.locator(".op .name")).to_have_text("Kalan")
         self.assertNotRegex(page.evaluate("localStorage.file"), "Ahmet|Tatbikat")
+        self.assertIn("Kalan", page.evaluate("localStorage.file"))
         page.reload()
         expect(page.locator(".op .name")).to_have_text("Kalan")
 

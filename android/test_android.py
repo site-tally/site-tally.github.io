@@ -52,10 +52,11 @@ class Android(unittest.TestCase):
 
     def setUp(self):
         self.page = None
-        adb("logcat", "-c", check=False)
         shell("am force-stop com.android.chrome")  # opened by an earlier test, it would come to the front late
+        shell(f"am force-stop {APP}")  # removed while it runs, it would fail with a complaint in the log
         shell("input keyevent HOME")
         adb("uninstall", APP, check=False)
+        adb("logcat", "-c", check=False)
         adb("install", str(HERE / "build" / "site-tally-test.apk"))
 
     def tearDown(self):

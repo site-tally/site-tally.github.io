@@ -1,8 +1,10 @@
-# Builds the apps for phones and computers, and tries them there. Nothing is published from here.
+# Builds the apps for phones and computers, and tries them there. Nothing is published from here:
+# the files of a release come from the run for its tag, and the Android app is signed by hand (android/sign.sh).
 name: apps
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
