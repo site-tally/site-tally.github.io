@@ -156,6 +156,7 @@ class Android(unittest.TestCase):
         self.open()
         self.new_operation()
         adb("install", "-r", str(HERE / "build" / "site-tally-test.apk"))
+        time.sleep(3)  # Android reports the update as done, and stops the app once more a moment later
         self.open()
         self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
 
