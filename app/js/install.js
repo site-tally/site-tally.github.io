@@ -1,6 +1,8 @@
-// Getting the app onto a device. Where the browser has an install dialog, one button
-// opens it; where it has none (iPhone), the screen shows the steps.
+// Getting the app onto a device. Android, Windows and Linux have an app of their own to
+// download. An iPhone, an iPad and a Mac take the page itself, in a few steps; elsewhere
+// the browser has a dialog for that, which one button opens.
 
+import { REPO } from './config.js';
 import { packaged } from './host.js';
 
 const agent = navigator.userAgent;
@@ -10,11 +12,20 @@ export const installed = () => Boolean(packaged) || matchMedia('(display-mode: s
 export const platform = (() => {
   if (/iPhone|iPad|iPod/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
   if (/Android/.test(agent)) return /; wv\)/.test(agent) ? 'inapp' : 'android'; // wv: opened inside another app
-  return /Macintosh/.test(agent) && /Safari/.test(agent) && !/Chrome|Firefox/.test(agent) ? 'mac' : 'computer';
+  if (/Macintosh/.test(agent) && /Safari/.test(agent) && !/Chrome|Firefox/.test(agent)) return 'mac';
+  if (/Windows/.test(agent)) return 'windows';
+  return /Linux/.test(agent) ? 'linux' : 'browser';
 })();
 
-/** Here the installed app does not see what was recorded in the browser. */
-export const separate = platform === 'ios' || platform === 'inapp';
+/** The app of its own for this device, if there is one. The files keep their names, so this is always the newest. */
+export const download = {
+  android: `${REPO}/releases/latest/download/site-tally.apk`,
+  windows: `${REPO}/releases/latest/download/site-tally-setup.exe`,
+  linux: `${REPO}/releases/latest/download/site-tally.flatpak`,
+}[platform];
+
+/** Whether the installed app will not see what was recorded in the browser. */
+export const separate = platform !== 'browser';
 
 let offer = null; // the browser's own install dialog, once it offers one
 let offered = () => {};

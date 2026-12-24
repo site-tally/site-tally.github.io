@@ -55,9 +55,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          cache-on-failure: true
       - run: pip install websocket-client
-      - run: cd desktop && cargo generate-lockfile
-        shell: bash
       - run: desktop/build.sh "${GITHUB_SHA::12}"
         shell: bash
       - name: Install it
@@ -73,7 +72,6 @@ jobs:
           path: |
             desktop/target/release/bundle/nsis/*.exe
             desktop/build/shots/
-            desktop/Cargo.lock
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -82,12 +80,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          cache-on-failure: true
       - run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkit2gtk-driver xvfb dbus flatpak appstream-compose python3-websocket
+          sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev webkitgtk-webdriver xvfb dbus flatpak appstream-compose python3-websocket
           flatpak remote-add --user flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive flathub org.gnome.Platform//51
-      - run: cd desktop && cargo generate-lockfile
       - run: desktop/build.sh "${GITHUB_SHA::12}"
       - run: desktop/flatpak/pack.sh
       - run: flatpak install --user --noninteractive desktop/build/site-tally.flatpak
@@ -101,4 +99,3 @@ jobs:
           path: |
             desktop/build/site-tally.flatpak
             desktop/build/shots/
-            desktop/Cargo.lock

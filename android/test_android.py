@@ -12,6 +12,8 @@ import time
 import unittest
 from pathlib import Path
 
+from websocket import WebSocketException
+
 from tests.page import MESSAGE, DevTools, wait
 
 HERE = Path(__file__).resolve().parent
@@ -36,23 +38,31 @@ class Android(unittest.TestCase):
         if shell("getprop ro.boot.qemu") != "1" and shell("getprop ro.kernel.qemu") != "1":
             raise RuntimeError("This is not an emulator. The tests delete records, so they do not run on a real phone.")
         SHOTS.mkdir(parents=True, exist_ok=True)
+        cls.system = shell("getprop ro.build.version.sdk")
         shell("settings put secure immersive_mode_confirmations confirmed")
 
     def setUp(self):
         self.page = None
+        adb("logcat", "-c")
+        shell("am force-stop com.android.chrome")  # opened by an earlier test, it would come to the front late
+        shell("input keyevent HOME")
         adb("uninstall", APP, check=False)
         adb("install", str(HERE / "build" / "site-tally-test.apk"))
 
     def tearDown(self):
-        self.picture(self.id().rsplit(".")[-1])
+        name = self.id().rsplit(".")[-1]
+        self.picture(name)
         if self.page:
             self.page.close()
+        log = adb("logcat", "-d")
+        (SHOTS / f"{self.system}-{name}.txt").write_text(log)
+        self.assertEqual(re.findall(rf"FATAL EXCEPTION.*\n.*{re.escape(APP)}.*|ANR in {re.escape(APP)}.*", log), [])
 
     # Helpers
 
     def picture(self, name):
         time.sleep(1)  # the emulator draws slowly
-        with open(SHOTS / f"{shell('getprop ro.build.version.sdk')}-{name}.png", "wb") as file:
+        with open(SHOTS / f"{self.system}-{name}.png", "wb") as file:
             subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=file, timeout=30)
 
     def open(self):
@@ -61,12 +71,21 @@ class Android(unittest.TestCase):
         self.connect()
 
     def connect(self):
-        if self.page:
-            self.page.close()
-        pid = wait(lambda: shell(f"pidof {APP}", check=False))
-        adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
-        self.page = DevTools(9333, "appassets")
-        self.js("await until(() => $('h1'));")
+        """Waits for the first screen. The first page to answer may be one that is just being replaced."""
+        end = time.time() + 60
+        while True:
+            if self.page:
+                self.page.close()
+            pid = wait(lambda: shell(f"pidof {APP}", check=False))
+            adb("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
+            try:
+                self.page = DevTools(9333, "appassets")
+                return self.js("await until(() => $('h1'));")
+            except (OSError, WebSocketException) as problem:
+                if time.time() > end:
+                    raise
+                print("again:", problem)
+                time.sleep(1)
 
     def js(self, code):
         return self.page.js(code)
@@ -119,6 +138,13 @@ class Android(unittest.TestCase):
         shell(f"am force-stop {APP}")
         self.assertIn("IndexedDB", shell(f"run-as {APP} ls app_webview/Default"))
         shell(f"run-as {APP} rm -r app_webview/Default/IndexedDB")
+        self.open()
+        self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+
+    def test_an_update_keeps_the_records(self):
+        self.open()
+        self.new_operation()
+        adb("install", "-r", str(HERE / "build" / "site-tally-test.apk"))
         self.open()
         self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
 

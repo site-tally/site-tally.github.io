@@ -20,13 +20,16 @@ HELP = """const until = async (what) => { for (let i = 0; i < 400; i++) { const 
 
 
 def wait(what, seconds=30):
-    end = time.time() + seconds
+    end, last = time.time() + seconds, None
     while time.time() < end:
-        value = what()
-        if value:
-            return value
+        try:
+            last = what()
+        except OSError as problem:  # not there yet
+            last = problem
+        if last and not isinstance(last, OSError):
+            return last
         time.sleep(.3)
-    raise AssertionError(f"did not happen within {seconds} s")
+    raise AssertionError(f"did not happen within {seconds} s: {last!r}")
 
 
 class DevTools:
@@ -34,10 +37,7 @@ class DevTools:
 
     def __init__(self, port, address):
         def page():
-            try:
-                pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5))
-            except OSError:
-                return None
+            pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5))
             return next((p["webSocketDebuggerUrl"] for p in pages if p["type"] == "page" and address in p["url"]), None)
 
         self.socket = websocket.create_connection(wait(page), suppress_origin=True, timeout=30)

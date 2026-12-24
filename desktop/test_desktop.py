@@ -165,6 +165,15 @@ class Desktop(unittest.TestCase):
         self.open()
         self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
 
+    @unittest.skipUnless(sys.platform == "win32", "Flatpak keeps the records of an app apart from the app")
+    def test_an_update_keeps_the_records(self):
+        self.new_operation()
+        self.app.kill()
+        installer = next((HERE / "target" / "release" / "bundle" / "nsis").glob("*-setup.exe"))
+        subprocess.run([installer, "/S"], check=True, timeout=120)
+        self.open()
+        self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+
     def test_only_one_window(self):
         self.new_operation()
         self.assertEqual(self.app.again(), 0)

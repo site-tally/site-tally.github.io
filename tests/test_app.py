@@ -26,6 +26,10 @@ PHONE = {"viewport": {"width": 393, "height": 760}, "device_scale_factor": 2, "h
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/26.0 Mobile/15E148 Safari/604.1")
 ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36"
+WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0"
+LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:148.0) Gecko/20100101 Firefox/148.0"
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+CHROMEBOOK = "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
 # A setting for the keyboards of Android phones. WebKit says that it does not know it, and goes on.
 HARMLESS = 'Viewport argument key "interactive-widget" not recognized and ignored.'
 PATIENCE = 15000  # ms: now and then the disk of a busy machine takes seconds to create a database
@@ -100,9 +104,12 @@ class AppTest(unittest.TestCase):
     def tearDown(self):
         self.assertEqual(self.problems, [])
 
-    def device(self, **options):
-        """A new, empty device."""
+    def device(self, tab=False, **options):
+        """A new, empty device, with the app already installed unless it is to be a browser tab."""
         context = self.browser.new_context(**{**PHONE, **options})
+        if not tab:
+            context.add_init_script("""(() => { const real = window.matchMedia.bind(window);
+              window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : real(query); })()""")
         self.addCleanup(context.close)
         context.set_default_timeout(PATIENCE)
         context.on("weberror", lambda e: self.problems.append(str(e.error)))
@@ -867,8 +874,29 @@ class Install(AppTest):
       e.prompt = async () => { window.prompted = (window.prompted ?? 0) + 1; }; e.userChoice = Promise.resolve({ outcome: answer });
       window.dispatchEvent(e); return e.defaultPrevented; }"""
 
+    def tab(self, agent, **options):
+        return self.open(tab=True, user_agent=agent, **options)
+
+    def test_an_app_for_each_device(self):
+        for agent, file, steps in ((ANDROID, "site-tally.apk", 3), (WINDOWS, "site-tally-setup.exe", 3), (LINUX, "site-tally.flatpak", 2)):
+            with self.subTest(file):
+                page = self.tab(agent)
+                self.assertEqual(page.get_by_role("link", name="Uygulamayı indir").get_attribute("href"),
+                                 f"https://github.com/site-tally/site-tally.github.io/releases/latest/download/{file}")
+                expect(page.locator(".steps li")).to_have_count(steps)
+                expect(page.locator("#view")).to_contain_text("Bu sayfada açtığınız kayıtlar kurulan uygulamaya geçmez")
+                expect(page.get_by_role("link", name="Yeni operasyon")).to_have_count(0)  # installing comes first
+                self.press(page, "Kurmadan dene")
+                self.new_operation(page)
+
+    def test_mac(self):
+        page = self.tab(MAC)
+        expect(page.locator(".steps li")).to_have_count(2)
+        expect(page.locator(".install")).to_contain_text("Dock'a Ekle")
+        expect(page.get_by_role("link", name="Uygulamayı indir")).to_have_count(0)
+
     def test_one_button(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.assertTrue(page.evaluate(self.OFFER, "dismissed"))
         self.press(page, "Yükle")
         page.wait_for_function("window.prompted === 1")
@@ -878,31 +906,30 @@ class Install(AppTest):
         self.press(page, "Yükle")
         page.wait_for_function("window.prompted === 2")
         page.evaluate("window.dispatchEvent(new Event('appinstalled'))")
-        expect(page.locator(".install")).to_have_text("Kuruldu. Bu sayfayı kapatıp ana ekrandaki simgeden açın.")
+        expect(page.locator(".install")).to_have_text("Kuruldu. Artık kendi penceresinde açılır.")
 
     def test_the_offer_may_come_late(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
         expect(page.get_by_role("button", name="Hazırlanıyor…")).to_be_disabled()
         page.evaluate(self.OFFER, "accepted")
         page.wait_for_function("window.prompted === 1")
 
     def test_steps_where_there_is_no_dialog(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
-        expect(page.locator(".steps li")).to_have_count(3)
-        expect(page.locator(".steps")).to_contain_text("⋮")
+        expect(page.locator(".steps li")).to_have_count(2)
         expect(page.locator(".install")).to_contain_text("Zaten kurduysanız")
 
     def test_an_answer_is_not_lost_when_the_screen_is_drawn_again(self):
-        page = self.open(user_agent=ANDROID)
+        page = self.tab(CHROMEBOOK)
         self.press(page, "Yükle")
         self.js(page, "db", "await m.append('x', 'aa', [{ kind: 'op.new', name: 'A' }]); new BroadcastChannel('site-tally').postMessage('changed');")
         expect(page.locator(".op .name")).to_have_text("A")
-        expect(page.locator(".steps li")).to_have_count(3)
+        expect(page.locator(".steps li")).to_have_count(2)
 
     def test_iphone(self):
-        page = self.open(user_agent=IPHONE)
+        page = self.tab(IPHONE)
         expect(page.locator(".steps li")).to_have_count(3)
         expect(page.locator(".steps .picture")).to_have_count(3)
         expect(page.get_by_role("button", name="Yükle")).to_have_count(0)
@@ -912,15 +939,12 @@ class Install(AppTest):
         self.new_operation(page)
 
     def test_opened_inside_another_app(self):
-        page = self.open(user_agent=ANDROID.replace("; K)", "; K; wv)"))
+        page = self.tab(ANDROID.replace("; K)", "; K; wv)"))
         expect(page.locator(".steps")).to_contain_text("başka bir uygulamanın içinde açıldı")
         expect(page.get_by_role("link", name="Yeni operasyon")).to_have_count(0)
 
     def test_nothing_to_install_once_installed(self):
-        context = self.device()
-        context.add_init_script("""(() => { const real = window.matchMedia.bind(window);
-          window.matchMedia = (query) => query === '(display-mode: standalone)' ? { matches: true } : real(query); })()""")
-        page = self.show(context)
+        page = self.open(user_agent=ANDROID)
         expect(page.get_by_role("link", name="Yeni operasyon")).to_be_visible()
         expect(page.locator(".install")).to_have_count(0)
         self.press(page, "Uygulama durumu", "link", exact=False)
@@ -953,7 +977,7 @@ class Packaged(AppTest):
     """The same files inside an app of their own. android/ and desktop/ have tests of the real ones."""
 
     def packaged(self):
-        context = self.device(user_agent=ANDROID.replace("; K)", "; K; wv)"))
+        context = self.device(tab=True, user_agent=ANDROID.replace("; K)", "; K; wv)"))
         context.add_init_script("""window.phone = {
             copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; },
             read() { return localStorage.file ?? ''; }, replace(text) { localStorage.file = text; },
@@ -1073,8 +1097,9 @@ class Rules(AppTest):
         code = "\n".join(f.read_text() for f in (APP / "js").rglob("*.js"))
         used = set(re.findall(r"'([a-z]+(?:\.[a-z0-9]+)*)'", code))
         self.assertEqual(set(re.findall(r"\bt\('([^']+)'", code)) - texts, set())
-        for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3",
-                            "install.inapp": "1 2 note", "install.mac": "1 2", "install.computer": "1 2",
+        for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3 note",
+                            "install.inapp": "1 2 note", "install.mac": "1 2 note", "install.windows": "1 2 3 note",
+                            "install.linux": "1 2 note", "install.browser": "1 2",
                             "about.installed": "android computer"}.items():
             parts = {f"{start}.{end}" for end in ends.split()}
             self.assertEqual(parts - texts, set())
