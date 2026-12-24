@@ -949,6 +949,30 @@ class Install(AppTest):
         self.assertEqual(page.evaluate("window.sent.url"), self.server.url)
 
 
+class Packaged(AppTest):
+    """The same files inside an app of their own. android/ and desktop/ have tests of the real ones."""
+
+    def test_in_the_android_app(self):
+        context = self.device(user_agent=ANDROID.replace("; K)", "; K; wv)"))
+        context.add_init_script("""window.phone = { copy(text) { this.held = text; }, copied() { return this.held; }, share(text) { this.sent = text; } };""")
+        page = self.show(context)
+        expect(page.locator(".install")).to_have_count(0)
+        self.new_operation(page)
+        page.evaluate("phone.copy('Ahmet Örnek - Arama')")
+        self.press(page, "Mesajdan yapıştır", "link")
+        self.press(page, "Kopyaladığım mesajı yapıştır")
+        self.press(page, "1 kişiyi ekle")
+        self.press(page, "Geri")
+        self.press(page, "Uygulamayı paylaş")
+        self.assertRegex(page.evaluate("phone.sent"), r" https://site-tally\.github\.io/$")
+        self.press(page, "Uygulama durumu", "link", exact=False)
+        expect(page.locator("dl")).to_contain_text("Android uygulaması")
+        expect(page.locator("dl")).to_contain_text("İnternetsiz açılışHazır")
+        self.press(page, "Bu bilgileri kopyala")
+        self.assertIn("1 operasyon, 2 satır", page.evaluate("phone.held"))
+        self.assertEqual(page.evaluate("navigator.serviceWorker.getRegistrations().then((r) => r.length)"), 0)
+
+
 class Rules(AppTest):
     def test_nothing_leaves_the_device(self):
         """No request goes anywhere else, and names are not in addresses or titles, which browsers keep and may copy."""
@@ -980,7 +1004,8 @@ class Rules(AppTest):
         used = set(re.findall(r"'([a-z]+(?:\.[a-z0-9]+)*)'", code))
         self.assertEqual(set(re.findall(r"\bt\('([^']+)'", code)) - texts, set())
         for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3",
-                            "install.inapp": "1 2 note", "install.mac": "1 2", "install.computer": "1 2"}.items():
+                            "install.inapp": "1 2 note", "install.mac": "1 2", "install.computer": "1 2",
+                            "about.installed": "android computer"}.items():
             parts = {f"{start}.{end}" for end in ends.split()}
             self.assertEqual(parts - texts, set())
             used |= parts

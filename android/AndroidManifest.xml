@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No permission is asked for, not even the internet: the app cannot send anything. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.site_tally">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <!-- allowBackup: names must not end up in somebody's cloud storage. hasFragileUserData: asks before removing the app removes the records. -->
+    <application
+        android:label="Site Tally"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/App"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/backup"
+        android:hasFragileUserData="true"
+        android:enableOnBackInvokedCallback="true">
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+        <activity
+            android:name=".Main"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

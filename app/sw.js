@@ -19,6 +19,7 @@ const FILES = [
   'index.html',
   'js/config.js',
   'js/db.js',
+  'js/host.js',
   'js/i18n.js',
   'js/install.js',
   'js/log.js',

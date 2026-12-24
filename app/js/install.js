@@ -1,9 +1,11 @@
 // Getting the app onto a device. Where the browser has an install dialog, one button
 // opens it; where it has none (iPhone), the screen shows the steps.
 
+import { packaged } from './host.js';
+
 const agent = navigator.userAgent;
 
-export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const installed = () => Boolean(packaged) || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 export const platform = (() => {
   if (/iPhone|iPad|iPod/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';

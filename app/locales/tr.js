@@ -120,6 +120,8 @@ export default {
   'about.installed': 'Kurulum',
   'about.installed.yes': 'Kurulu',
   'about.installed.no': 'Tarayıcı sekmesinde açık',
+  'about.installed.android': 'Android uygulaması',
+  'about.installed.computer': 'Bilgisayar uygulaması',
   'about.offline': 'İnternetsiz açılış',
   'about.offline.yes': 'Hazır',
   'about.offline.no': 'Hazırlanıyor. İnternet varken biraz bekleyin.',
@@ -133,5 +135,7 @@ export default {
   'about.copy': 'Bu bilgileri kopyala',
   'about.copied': 'Kopyalandı. İçinde isim yok.',
   'about.clearing': 'Tarayıcının site verilerini silmek ya da uygulamayı kaldırmak kayıtları da silebilir.',
+  'about.removing': 'Uygulamayı kaldırmak ya da verilerini silmek kayıtları da siler. Kaldırırken telefon verileri korumayı sorarsa kabul edin.',
+  'about.newer': 'Yeni sürüm var mı, sayfaya bak',
   'about.code': 'Kaynak kod ve kılavuz',
 };
