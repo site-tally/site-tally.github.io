@@ -26,6 +26,8 @@ PHONE = {"viewport": {"width": 393, "height": 760}, "device_scale_factor": 2, "h
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/26.0 Mobile/15E148 Safari/604.1")
 ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36"
+# A setting for the keyboards of Android phones. WebKit says that it does not know it, and goes on.
+HARMLESS = 'Viewport argument key "interactive-widget" not recognized and ignored.'
 MESSAGE = """[13:05, 23.12.2026] Gönderen: Arkadaşlar yarınki tatbikat kadrosu:
 *Kurtarma (3):*
 1- Ahmet Örnek
@@ -102,7 +104,7 @@ class AppTest(unittest.TestCase):
         self.addCleanup(context.close)
         context.set_default_timeout(5000)
         context.on("weberror", lambda e: self.problems.append(str(e.error)))
-        context.on("console", lambda m: self.problems.append(m.text) if m.type in ("error", "warning") else None)
+        context.on("console", lambda m: self.problems.append(m.text) if m.type in ("error", "warning") and m.text != HARMLESS else None)
         context.on("request", lambda r: self.requests.append(r.url))
         return context
 
@@ -913,9 +915,12 @@ class Rules(AppTest):
         self.assertGreater(len(seen), 4)
         self.assertNotRegex(" ".join([*seen, page.title(), page.evaluate("JSON.stringify(history.state)")]).lower(), "ahmet|gizli|%")
         self.assertEqual(self.problems, [])
-        self.assertEqual(page.evaluate("fetch('https://example.org/').then(() => 'sent', () => 'blocked')"), "blocked")
-        self.assertIn("Content Security Policy", self.problems[0])
-        self.problems.clear()
+        # Refused by the policy of the page, not just by a network that happens to be missing
+        self.assertEqual(page.evaluate("""() => new Promise((done) => {
+            addEventListener('securitypolicyviolation', (e) => done(`refused: ${new URL(e.blockedURI).host}`));
+            fetch('https://example.org/').then(() => done('sent'), () => setTimeout(done, 1000, 'failed for another reason'));
+        })"""), "refused: example.org")
+        self.problems.clear()  # each browser words this in its own way, or says nothing
 
     def test_every_text_is_used_and_every_text_exists(self):
         page = self.open()
