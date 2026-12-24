@@ -106,6 +106,9 @@ Android phones, on Windows and on Linux.
 
 ## Licence
 
-[MIT](LICENSE): free to use, change and share, without any warranty. Site Tally
-is not affiliated with or approved by INSARAG or any other organisation. Safety
-at the site stays with the people responsible for it.
+[MIT](LICENSE): free to use, change and share, without any warranty. The apps for
+Windows and Linux contain free parts by others, whose licences go along with them
+as `licences.txt`.
+
+Site Tally is not affiliated with or approved by INSARAG or any other
+organisation. Safety at the site stays with the people responsible for it.

@@ -19,6 +19,7 @@ sed -i "s|default-src 'none';|default-src 'none'; connect-src ipc: https://ipc.l
 [ "$(grep -c -e 'Kapatıp yeniden açın' -e 'connect-src ipc:' build/app/index.html)" = 2 ]
 
 echo "{\"version\":\"$number\"}" > build/version.json
+node licences.mjs build/licences.txt
 case "$(uname -s)" in Linux) bundle=--no-bundle ;; *) bundle=--ci ;; esac
 npx --yes @tauri-apps/cli@2.13.1 build "$bundle" --config build/version.json -- --locked
 echo "site-tally $version ($number), build $build"

@@ -27,6 +27,7 @@ SHOTS = HERE / "build" / "shots"
 class Windows:
     folder = Path(os.environ.get("LOCALAPPDATA", "."))
     program = folder / "Site Tally" / "site-tally.exe"
+    licences = program.with_name("licences.txt")
     data = folder / APP
     file = data / "records.jsonl"
     databases = data / "EBWebView" / "Default" / "IndexedDB"
@@ -69,6 +70,8 @@ class Linux:
     databases = data / "data" / APP / "databases"
 
     def __init__(self):
+        place = subprocess.run(["flatpak", "info", "--show-location", APP], check=True, capture_output=True, text=True).stdout.strip()
+        self.licences = Path(place) / "files" / "share" / "licenses" / APP / "licences.txt"
         self.fake = Path(tempfile.mkdtemp())
         # The network is only for the test driver, which reaches the page through a port. The app itself has none (flatpak/pack.sh).
         run = f"""flatpak run --share=network --filesystem={self.fake} --env=PATH={self.fake}:/app/bin:/usr/bin \\
@@ -188,6 +191,11 @@ class Desktop(unittest.TestCase):
         subprocess.run([installer, "/S"], check=True, timeout=120)
         self.open()
         self.assertIn("Tatbikat", self.js("return (await until(() => $('.op'))).textContent;"))
+
+    def test_the_licences_of_its_parts_go_along(self):
+        text = self.app.licences.read_text(encoding="utf-8")
+        self.assertRegex(text, r"\ntauri 2\.")
+        self.assertEqual("Microsoft WebView2 loader" in text, sys.platform == "win32")
 
     def test_only_one_window(self):
         self.new_operation()

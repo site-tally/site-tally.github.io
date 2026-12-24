@@ -139,7 +139,7 @@ class Android(unittest.TestCase):
         self.open()
         self.assertIn("6 kişi", self.js("return (await until(() => $('.op'))).textContent;"))
         self.js("$('.op').click(); await until(() => $('.part .count')?.textContent === '6 kişi');")
-        self.js("history.back(); await until(() => $('.op')); press([...document.querySelectorAll('a')].at(-1).textContent.trim()); await until(() => $('dl'));")
+        self.js("history.back(); await until(() => $('.op')); press([...document.querySelectorAll('a')].pop().textContent.trim()); await until(() => $('dl'));")
         print("\n" + self.js("return [...document.querySelectorAll('dl > div')].map((d) => [...d.children].map((x) => x.textContent).join(': ')).join('\\n');"))
         self.assertIn("Her satır iki ayrı yere yazılır", self.js("await until(() => !$('dl').textContent.includes('…')); return $('dl').textContent;"))
 
@@ -172,10 +172,14 @@ class Android(unittest.TestCase):
     def test_nightfall_keeps_what_is_typed(self):
         self.open()
         self.js("press('Yeni operasyon'); (await until(() => $('#name'))).value = 'Yarım kal';")
+        old = self.js(r"return navigator.userAgent.match(/Chrome\/(\d+)/)[1] < 92;")  # an engine of 2021 always shows the day
         try:
             for night in ("yes", "no"):
                 shell(f"cmd uimode night {night}")
-                self.js(f"await until(() => matchMedia('(prefers-color-scheme: dark)').matches === {json.dumps(night == 'yes')});")
+                if old:
+                    time.sleep(2)
+                else:
+                    self.js(f"await until(() => matchMedia('(prefers-color-scheme: dark)').matches === {json.dumps(night == 'yes')});")
                 self.assertEqual(self.js("return $('#name').value;"), "Yarım kal")
         finally:
             shell("cmd uimode night no")

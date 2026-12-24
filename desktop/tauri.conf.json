@@ -13,6 +13,7 @@
     "homepage": "https://site-tally.github.io/",
     "copyright": "site-tally contributors, MIT License",
     "icon": ["icons/icon.ico", "icons/icon.png"],
+    "resources": { "build/licences.txt": "licences.txt" },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

@@ -13,6 +13,7 @@ install -Dm644 "$id.metainfo.xml" "$app/files/share/metainfo/$id.metainfo.xml"
 install -Dm644 ../../app/icons/icon.svg "$app/files/share/icons/hicolor/scalable/apps/$id.svg"
 install -Dm644 ../../app/icons/icon-512.png "$app/files/share/icons/hicolor/512x512/apps/$id.png"
 install -Dm644 ../../LICENSE "$app/files/share/licenses/$id/LICENSE"
+install -Dm644 ../build/licences.txt "$app/files/share/licenses/$id/licences.txt"
 # Name, picture and description for the software centre
 appstreamcli compose --prefix=/ --origin="$id" --result-root="$app/files" --data-dir="$app/files/share/app-info/xmls" \
     --icons-dir="$app/files/share/app-info/icons/flatpak" --components="$id" "$app/files"
