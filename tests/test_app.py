@@ -28,6 +28,8 @@ IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/60
 ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Mobile Safari/537.36"
 # A setting for the keyboards of Android phones. WebKit says that it does not know it, and goes on.
 HARMLESS = 'Viewport argument key "interactive-widget" not recognized and ignored.'
+PATIENCE = 15000  # ms: now and then the disk of a busy machine takes seconds to create a database
+expect.set_options(timeout=PATIENCE)
 MESSAGE = """[13:05, 23.12.2026] Gönderen: Arkadaşlar yarınki tatbikat kadrosu:
 *Kurtarma (3):*
 1- Ahmet Örnek
@@ -102,7 +104,7 @@ class AppTest(unittest.TestCase):
         """A new, empty device."""
         context = self.browser.new_context(**{**PHONE, **options})
         self.addCleanup(context.close)
-        context.set_default_timeout(5000)
+        context.set_default_timeout(PATIENCE)
         context.on("weberror", lambda e: self.problems.append(str(e.error)))
         context.on("console", lambda m: self.problems.append(m.text) if m.type in ("error", "warning") and m.text != HARMLESS else None)
         context.on("request", lambda r: self.requests.append(r.url))
@@ -612,6 +614,54 @@ class Keeping(AppTest):
         one.evaluate("window.work")
         self.assertEqual([e["seq"] for e in self.stored(one)], list(range(1, 43)))
 
+    def test_a_slow_disk_is_not_called_a_failure(self):
+        """The first screen waits for the records. Until then the app says that it is opening, and shows no empty list."""
+        context = self.device()
+        other = context.new_page()
+        other.goto(self.server.url + "icons/icon.svg")
+        other.evaluate("""() => { // still creating the database, for as long as the test wants
+            const request = indexedDB.open('site-tally', 1);
+            request.onupgradeneeded = () => {
+                request.result.createObjectStore('events', { keyPath: ['op', 'dev', 'seq'] });
+                const meta = request.result.createObjectStore('meta', { keyPath: 'key' });
+                const wait = () => { if (!window.finished) meta.count().onsuccess = wait; };
+                wait();
+            };
+            request.onsuccess = () => request.result.close();
+        }""")
+        page = context.new_page()
+        page.goto(self.server.url)
+        expect(page.locator("#opening")).to_be_visible()
+        expect(page.locator("#stuck")).to_be_hidden()
+        self.assertEqual(page.locator("h1").count(), 0)
+        other.evaluate("window.finished = true")
+        self.title(page, "Site Tally")
+        expect(page.locator("#opening")).to_have_count(0)
+
+    def test_nothing_is_drawn_under_a_finger(self):
+        """A button that is replaced while it is held down never hears the tap."""
+        context = self.device()
+        one, two = self.show(context), self.show(context)
+        box = one.get_by_role("link", name="Yeni operasyon").bounding_box()
+        one.mouse.move(box["x"] + 20, box["y"] + 20)
+        one.mouse.down()
+        self.new_operation(two, "Birinci")
+        one.wait_for_timeout(300)
+        self.assertEqual(one.locator(".op").count(), 0)
+        one.mouse.up()
+        self.title(one, "Yeni operasyon")
+        self.press(one, "Geri")
+        expect(one.locator(".op")).to_have_count(1)
+        # held somewhere else: the change shows as soon as the finger is gone
+        one.mouse.move(3, 300)
+        one.mouse.down()
+        self.press(two, "Geri")
+        self.new_operation(two, "İkinci")
+        one.wait_for_timeout(300)
+        self.assertEqual(one.locator(".op").count(), 1)
+        one.mouse.up()
+        expect(one.locator(".op")).to_have_count(2)
+
     @only_chromium
     @unittest.skipUnless(Path("/proc/self/cmdline").exists(), "finds the browser through /proc")
     def test_records_survive_the_app_being_killed(self):
@@ -797,8 +847,9 @@ class Updates(WebTest):
         self.reload_into(page, "test-2")  # nobody is at a gate, so it moves on to the broken version
         page.wait_for_load_state()
         expect(page.locator("#stuck")).to_be_hidden()
-        page.evaluate("document.getAnimations().forEach((a) => a.finish())")  # after a few seconds
+        page.evaluate("document.getAnimations().forEach((a) => a.finish())")  # after ten seconds
         expect(page.locator("#stuck")).to_be_visible()
+        expect(page.locator("#opening")).to_be_hidden()
         self.web.build, self.web.changed = "test-3", {}
         page.reload()
         self.ready(page, "test-3")

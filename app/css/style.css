@@ -53,9 +53,11 @@ header { position: sticky; top: 0; z-index: 1; }
 #bar :focus-visible { outline-color: var(--amber); outline-offset: -4px; }
 
 #alarm p { margin: 0; padding: 1rem; background: var(--bad); color: var(--on-bad); border: .375rem double; font-size: 1.25rem; font-weight: 700; text-align: center; }
-/* Part of the page itself: seen only if nothing has started after a few seconds */
-#stuck { animation: appear 0s 4s both; }
+/* Part of the page itself: seen only while nothing has started, after one second and after ten */
+#opening { position: absolute; animation: appear 0s 1s both, leave 0s 10s forwards; }
+#stuck { animation: appear 0s 10s both; }
 @keyframes appear { from { visibility: hidden; } }
+@keyframes leave { to { visibility: hidden; } }
 #toast {
   position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); z-index: 2; translate: -50% 0; width: max-content;
   max-width: calc(100vw - 2rem); padding: .75rem 1rem; border-radius: .5rem; background: var(--ink); color: var(--ground);

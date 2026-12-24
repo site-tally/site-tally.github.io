@@ -61,8 +61,28 @@ function draw({ moved = false } = {}) {
   }
 }
 
-/** Draws again after a change, unless somebody is in the middle of a form. */
-const redraw = () => { if (screen.live && !document.querySelector('dialog[open]')) draw(); };
+let held = false; // a finger is on the screen, or a mouse button is down
+let due = false; // something changed in the meantime
+let release;
+
+/**
+ * Draws again after a change, unless somebody is in the middle of a form. Never under
+ * a finger: the tap would be lost, or would land on whatever came in its place.
+ */
+function redraw() {
+  due = held;
+  if (!held && screen.live && !document.querySelector('dialog[open]')) draw();
+}
+
+function watchFingers() {
+  addEventListener('pointerdown', () => { clearTimeout(release); held = true; }, true);
+  const up = () => {
+    clearTimeout(release);
+    release = setTimeout(() => { held = false; if (due) redraw(); }, 100); // the click comes a moment later
+  };
+  addEventListener('pointerup', up, true);
+  addEventListener('pointercancel', up, true); // it became a scroll
+}
 
 /** Takes a downloaded version at start, before anything is on the screen, if nobody is at a gate. */
 async function newVersionFirst() {
@@ -91,9 +111,11 @@ async function start() {
     document.querySelector('dialog[open]')?.close();
     draw({ moved: true });
   });
+  watchFingers();
   store.onChange(redraw);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    held = false;
     store.load().then(redraw, console.error);
     updates.lookAgain();
   });

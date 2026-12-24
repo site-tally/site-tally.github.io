@@ -28,6 +28,10 @@ top until something is saved again. A pasted list is written whole or not at all
 One test writes without a pause, kills the browser and checks that everything
 reported as saved is there.
 
+The first screen waits for the records, however slow the disk is: an empty list
+that is not true would be worse than a wait. The app says that it is opening,
+and says that it cannot only after ten seconds.
+
 ## New versions
 
 The app must not change under somebody who is standing at a gate, and browsers
@@ -62,6 +66,10 @@ What cannot be read is shown.
 For sunlight, gloves and power saving modes that show only greys: type from
 18 px, targets from 56 px, text contrast of at least 7:1, and no meaning that
 rests on colour alone. No timers run and nothing is polled.
+
+While a finger is on the screen, nothing is drawn again. If a list moved under
+it, the tap would open the wrong line, and at a gate it would write down the
+wrong person.
 
 ## Versions
 
