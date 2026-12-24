@@ -1,0 +1,53 @@
+# Tests every change; publishes the app/ folder when main has passed them.
+name: test and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox] # webkit is the engine of Safari
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps --only-shell $BROWSER
+      - run: python -m unittest discover tests
+  publish:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the build into the app
+        run: |
+          sed -i "s/__BUILD__/${GITHUB_SHA::12}/" app/sw.js app/js/config.js
+          grep -q "BUILD = '${GITHUB_SHA::12}'" app/sw.js
+          grep -q "BUILD = '${GITHUB_SHA::12}'" app/js/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deploy
+        uses: actions/deploy-pages@v4
