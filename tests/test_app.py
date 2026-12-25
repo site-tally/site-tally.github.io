@@ -590,6 +590,7 @@ class GateTest(AppTest):
 
     def where(self, page):
         """The board as it is on the screen: {box: [names]}. Checks that the numbers on it agree."""
+        page.locator(".box").first.wait_for()  # after a reload it comes a moment later than the page
         found = page.evaluate("""() => [...document.querySelectorAll('.box')].map((box) => [box.querySelector('h2').textContent,
           Number(box.querySelector('.head strong').textContent), [...box.querySelectorAll('.name')].map((n) => n.textContent.split(' ')[0])])""")
         for name, number, people in found:
