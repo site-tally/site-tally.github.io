@@ -126,6 +126,14 @@ class Android(unittest.TestCase):
         header = len(raw) - width * height * 4  # now and then a picture comes incomplete
         return 0 < header < 64 and raw[header + 4 * (height // 2 * width + 4)] < 160
 
+    def swipe(self, x, y, to):
+        """A quick finger. The tool waits for the phone after each point, and leaves out all those on the way if that takes long: then again."""
+        def moved():
+            self.js("window.moved = false; addEventListener('pointermove', () => { window.moved = true; }, { capture: true, once: true });")
+            shell(f"input swipe {x} {y} {x} {to} 200")
+            return self.js("await new Promise((r) => setTimeout(r, 300)); if (!window.moved) $('[aria-pressed=true]')?.click(); return window.moved;")
+        wait(moved)
+
     def on_top(self):
         return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", check=False)
 
@@ -168,7 +176,7 @@ class Android(unittest.TestCase):
             (await until(() => $('#result .main'))).click(); await until(() => $('.chip'));""")
         x, y = self.on_screen(".chip")
         up = self.on_screen(".site")[1]
-        shell(f"input swipe {x} {y} {x} {up} 200")
+        self.swipe(x, y, up)
         self.js("await until(() => scrollY > 0);")
         time.sleep(1)  # it rolls on
         self.assertIsNone(self.js("return $('#shadow, [aria-pressed=true], dialog')?.outerHTML ?? null;"))
