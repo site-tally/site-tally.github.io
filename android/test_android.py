@@ -7,6 +7,7 @@ Everybody in it is made up.
 """
 import json
 import re
+import struct
 import subprocess
 import time
 import unittest
@@ -118,6 +119,13 @@ class Android(unittest.TestCase):
         bar = re.search(r"statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]", shell("dumpsys window | grep -m1 'type=statusBars.*frame='", check=False))
         return int(x), int(y) + int(bar.group(1) if bar else 0)
 
+    def question_on_screen(self):
+        """Whether the screen itself shows a question, and not only the page: what lies behind one is dark."""
+        raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=30).stdout
+        width, height = struct.unpack("<II", raw[:8]) if len(raw) > 8 else (0, 0)
+        header = len(raw) - width * height * 4  # now and then a picture comes incomplete
+        return 0 < header < 64 and raw[header + 4 * (height // 2 * width + 4)] < 160
+
     def on_top(self):
         return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", check=False)
 
@@ -168,6 +176,7 @@ class Android(unittest.TestCase):
         time.sleep(1)
         shell(f"input draganddrop {x} {y} {' '.join(map(str, self.on_screen('.site')))} 700")
         self.js("await until(() => $('dialog[open]'));")
+        wait(self.question_on_screen)
         self.picture("equipment")
         self.tap("Tam, girdi")
         name = self.js("return (await until(() => $('.site .chip .name'))).textContent;")

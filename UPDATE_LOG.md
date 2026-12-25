@@ -14,8 +14,8 @@ The board and the gate log.
 - **Gate log:** every entry and exit with its time, the newest first.
 - Which gate is yours: camp, worksite, or both. Worksites can be added, renamed
   and taken off the board. Operations from 01 and 01.1 go on, and ask once.
-- An operation cannot be finished, and nobody can be taken off the team, while
-  shown inside.
+- An operation cannot be finished while anybody is shown on a worksite, and
+  nobody can be taken off the team while shown inside an area.
 - The team list has a screen of its own.
 
 Not in 02: notes and corrected times, time inside and reminders to rest (03),

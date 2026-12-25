@@ -10,8 +10,8 @@ anywhere.
 iPad and Mac
 
 > **This is a trial version and does not replace paper.** The project grows
-> version by version. The gate log is there since 02, so try it next to the sheet
-> of paper. Reminders to rest, backups and head counts are still missing. See
+> version by version. Since 02 it has the gate log, so try it next to the sheet of
+> paper. Reminders to rest, backups and head counts are still missing. See
 > [the plan](docs/DESIGN.md#versions).
 
 The interface is in Turkish for now; English follows in 07.
@@ -21,7 +21,7 @@ The interface is in Turkish for now; English follows in 07.
 ## What it does
 
 - **A board** shows the camp, the worksites and everybody outside as boxes with
-  the people in them, and since when they are there. Everybody on the team is in
+  the people in them, and since when they have been there. Everybody on the team is in
   exactly one box.
 - **In and out:** tap the names and then the place, or hold a name and drag it
   there. Several people can go at once. The time is written by itself.

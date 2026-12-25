@@ -3,8 +3,8 @@
 ## Records
 
 An operation is a list of events that only grows: created, renamed, person
-added, person changed, somebody through a gate, finished. What is true now is worked out by reading the
-list from the start (`app/js/log.js`). Three reasons:
+added, person changed, somebody through a gate, finished. What is true now is
+worked out by reading the list from the start (`app/js/log.js`). Three reasons:
 
 - A log kept for safety must show what was known at any moment, including
   mistakes and their corrections.
@@ -150,7 +150,7 @@ wrong person.
 | 01 | Install, open without a connection, operations, team list |
 | 01.1 | Apps for Android, Windows and Linux |
 | **02** | Board and gate log: camp and worksites, entry, exit, protective equipment, undo |
-| 03 | Who is where, time inside, reminders to rest, notes, corrected times |
+| 03 | Finding a person, time inside, reminders to rest, notes, corrected times |
 | 04 | Backups, handover to the next shift, joining the lists of two gates |
 | 05 | Head counts, automatic checks, evacuation |
 | 06 | PDF, table file, paper form |
