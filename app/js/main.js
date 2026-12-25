@@ -4,10 +4,13 @@ import { packaged } from './host.js';
 import * as store from './store.js';
 import * as updates from './updates.js';
 import { about } from './screens/about.js';
+import { areas } from './screens/areas.js';
 import { home } from './screens/home.js';
 import { newOperation, operation } from './screens/operation.js';
+import { passes } from './screens/passes.js';
 import { pasteList } from './screens/paste.js';
 import { addPerson, editPerson } from './screens/person.js';
+import { team } from './screens/team.js';
 
 // Addresses and page titles hold no names: a browser keeps both in its history, and
 // may copy that to the user's other devices.
@@ -15,6 +18,9 @@ const ROUTES = [
   [/^$/, home],
   [/^new$/, newOperation],
   [/^op\/([\w-]+)$/, operation],
+  [/^op\/([\w-]+)\/team$/, team],
+  [/^op\/([\w-]+)\/log$/, passes],
+  [/^op\/([\w-]+)\/areas$/, areas],
   [/^op\/([\w-]+)\/add$/, addPerson],
   [/^op\/([\w-]+)\/paste$/, pasteList],
   [/^op\/([\w-]+)\/person\/([\w-]+)$/, editPerson],
@@ -46,7 +52,7 @@ const app = {
 function draw({ moved = false } = {}) {
   const path = location.hash.replace(/^#\/?/, '');
   const [pattern, build] = ROUTES.find(([p]) => p.test(path)) ?? [];
-  const next = build?.(app, ...path.match(pattern).slice(1));
+  const next = build?.({ ...app, moved }, ...path.match(pattern).slice(1));
   if (!next) { // a deleted operation, a wrong address
     app.replace('#/');
     return;
@@ -55,7 +61,9 @@ function draw({ moved = false } = {}) {
   const title = h('h1', { tabindex: -1 }, screen.title);
   document.getElementById('bar').replaceChildren(screen.back
     ? h('button', { class: 'back', 'aria-label': t('back'), onclick: app.up }, icon('back')) : icon('tally'), title);
-  document.getElementById('view').replaceChildren(...present([screen.body]));
+  const view = document.getElementById('view');
+  view.classList.toggle('wide', Boolean(screen.wide));
+  view.replaceChildren(...present([screen.body]));
   if (moved) {
     scrollTo(0, 0);
     if (screen.focus) screen.focus(); else title.focus({ preventScroll: true });
@@ -71,8 +79,8 @@ let release;
  * a finger: the tap would be lost, or would land on whatever came in its place.
  */
 function redraw() {
-  due = held;
-  if (!held && screen.live && !document.querySelector('dialog[open]')) draw();
+  due = held || Boolean(document.querySelector('dialog[open]'));
+  if (!due && screen.live) draw();
 }
 
 function watchFingers() {
@@ -83,6 +91,7 @@ function watchFingers() {
   };
   addEventListener('pointerup', up, true);
   addEventListener('pointercancel', up, true); // it became a scroll
+  addEventListener('close', () => setTimeout(() => { if (due) redraw(); }), true); // a question was answered, or not
 }
 
 /** Takes a downloaded version at start, before anything is on the screen, if nobody is at a gate. */

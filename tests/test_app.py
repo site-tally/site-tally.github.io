@@ -8,6 +8,7 @@ import functools
 import http.server
 import json
 import os
+import random
 import re
 import signal
 import tempfile
@@ -134,11 +135,13 @@ class AppTest(unittest.TestCase):
     def title(self, page, text):
         expect(page.get_by_role("heading", level=1)).to_have_text(text)
 
-    def new_operation(self, page, name="Tatbikat"):
+    def new_operation(self, page, name="Tatbikat", gate="Enkaz"):
         self.press(page, "Yeni operasyon", "link")
         page.fill("#name", name)
         self.press(page, "Oluştur")
         self.title(page, name)
+        self.press(page, gate)
+        expect(page.locator("#view")).to_contain_text("Kadro boş")
 
     def add(self, page, name, role="Kurtarma"):
         page.fill("#name", name)
@@ -153,10 +156,18 @@ class AppTest(unittest.TestCase):
     def answer(self, page, name):
         page.get_by_role("dialog").get_by_role("button", name=name, exact=True).click()
 
+    def to_team(self, page):
+        page.get_by_role("link", name=re.compile(r"^Kadro \d+$")).click()
+        self.title(page, "Kadro")
+
     def roster(self, page):
-        """The team list as it is on the screen: {role: [names]}."""
-        return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('h3')].map((h) =>
+        """The team list as it is on its screen: {role: [names]}."""
+        self.to_team(page)
+        found = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('h3')].map((h) =>
           [h.firstChild.textContent, [...h.nextElementSibling.querySelectorAll('.name')].map((n) => n.firstChild.textContent)]))""")
+        self.press(page, "Geri")
+        expect(page.locator(".board, .card")).not_to_have_count(0)
+        return found
 
     def js(self, page, module, body, arg=None):
         return page.evaluate(f"async (arg) => {{ const m = await import('./js/{module}.js'); {body} }}", arg)
@@ -288,6 +299,7 @@ class Screens(AppTest):
         page.keyboard.type("İstanbul")
         page.keyboard.press("Enter")
         expect(page.get_by_role("heading", level=1)).to_contain_text("İstanbul")
+        self.press(page, "BoO")
         expect(page.locator("#view")).to_contain_text("Kadro boş")
         self.press(page, "Kişi ekle", "link")
         self.add(page, "Berk Örnek")
@@ -298,10 +310,11 @@ class Screens(AppTest):
         page.get_by_role("radio", name="Misafir").check()
         page.fill("#org", "Örnek Belediyesi")
         self.add(page, "Ömer Örnek", "Misafir")
-        self.press(page, "Bitti, kadroya dön")
-        self.title(page, page.locator("h1").inner_text())
-        expect(page.locator(".part")).to_contain_text("4 kişi")
+        self.press(page, "Bitti")
+        expect(page.locator(".chip")).to_have_count(4)
         self.assertEqual(self.roster(page), {"Kurtarma": ["Ahmet Örnek", "Berk Örnek"], "Medikal": ["Çiğdem Örnek"], "Misafir": ["Ömer Örnek"]})
+        self.to_team(page)
+        expect(page.locator(".part")).to_contain_text("4 kişi")
         expect(page.locator("#view")).to_contain_text("Örnek Belediyesi")
 
     def test_what_is_missing_is_said(self):
@@ -312,6 +325,7 @@ class Screens(AppTest):
         expect(page.locator("#name-error")).to_have_text("Operasyona bir ad verin.")
         page.fill("#name", "Tatbikat")
         self.press(page, "Oluştur")
+        self.press(page, "Enkaz")
         self.press(page, "Kişi ekle", "link")
         self.press(page, "Ekle")
         expect(page.locator("#name-error")).to_have_text("Ad soyad yazın.")
@@ -328,7 +342,8 @@ class Screens(AppTest):
         self.press(page, "Kişi ekle", "link")
         for name in ("Ahmet Örnek", "Berk Örnek"):
             self.add(page, name)
-        self.press(page, "Bitti, kadroya dön")
+        self.press(page, "Bitti")
+        self.to_team(page)
         self.press(page, "Ahmet Örnek", "link")
         page.fill("#name", "berk örnek")
         self.press(page, "Kaydet")
@@ -336,21 +351,24 @@ class Screens(AppTest):
         page.fill("#name", "Ahmet Örnekoğlu")
         page.get_by_role("radio", name="Lojistik").check()
         self.press(page, "Kaydet")
-        self.title(page, "Tatbikat")
+        self.title(page, "Kadro")
+        self.press(page, "Geri")
         self.assertEqual(self.roster(page), {"Kurtarma": ["Berk Örnek"], "Lojistik": ["Ahmet Örnekoğlu"]})
+        self.to_team(page)
         self.press(page, "Berk Örnek", "link")
         self.press(page, "Kadrodan çıkar")
         self.answer(page, "Vazgeç")
         self.press(page, "Kadrodan çıkar")
         self.answer(page, "Çıkar")
-        self.title(page, "Tatbikat")
+        self.title(page, "Kadro")
+        self.press(page, "Geri")
         self.assertEqual(self.roster(page), {"Lojistik": ["Ahmet Örnekoğlu"]})
         # nothing was changed or deleted in the log
-        self.assertEqual([e["kind"] for e in self.stored(page)], ["op.new", "person.add", "person.add", "person.edit", "person.remove"])
+        self.assertEqual([e["kind"] for e in self.stored(page)], ["op.new", "area.add", "person.add", "person.add", "person.edit", "person.remove"])
         # the first name is free again, and whoever gets it is another person
         self.press(page, "Kişi ekle", "link")
         self.add(page, "Ahmet Örnek")
-        self.press(page, "Bitti, kadroya dön")
+        self.press(page, "Bitti")
         self.title(page, "Tatbikat")
         self.assertEqual(self.roster(page), {"Kurtarma": ["Ahmet Örnek"], "Lojistik": ["Ahmet Örnekoğlu"]})
 
@@ -359,14 +377,15 @@ class Screens(AppTest):
         self.new_operation(page)
         self.press(page, "Kişi ekle", "link")
         self.add(page, "Ahmet Örnek", "Arama")
-        self.press(page, "Bitti, kadroya dön")
+        self.press(page, "Bitti")
+        self.to_team(page)
         self.paste(page, MESSAGE + "\nHakan Örnek - Kurtarma\nJale Örnek")
         expect(page.locator("#result")).to_contain_text("3 kişinin görevi mesajda belli değil")
         expect(page.locator("#result .warn").last).to_contain_text("Saat 09:00 toplanma")
         self.assertEqual(page.locator(".row.off .quiet").all_inner_texts(), ["Zaten kadroda", "Mesajda iki kez geçiyor"])
         self.press(page, "9 kişiyi ekle")
         expect(page.get_by_label("Gül Örnek için görev")).to_be_focused()  # not added: a role is missing
-        self.assertEqual(len(self.stored(page)), 2)
+        self.assertEqual(len(self.stored(page)), 3)
         page.get_by_label("Gül Örnek için görev").select_option("Kurtarma")
         page.get_by_label("Jale Örnek için görev").select_option("Eklenmesin")
         page.get_by_label("Hakan Örnek için görev").select_option("Arama")
@@ -374,7 +393,8 @@ class Screens(AppTest):
         page.get_by_label("Elif Örnek için görev").select_option("Lojistik")
         page.fill("#message", page.input_value("#message") + "\nKaan Örnek - Arama")  # what was picked stays
         self.press(page, "9 kişiyi ekle")
-        self.title(page, "Tatbikat")
+        self.title(page, "Kadro")
+        self.press(page, "Geri")
         self.assertEqual(self.roster(page), {
             "Arama": ["Ahmet Örnek", "Ceren Örnek", "Deniz Örnek", "Hakan Örnek", "Kaan Örnek"], "Kurtarma": ["Berk Örnek", "Gül Örnek"],
             "Lojistik": ["Elif Örnek"], "Yönetim": ["Cem Örnek"], "Misafir": ["İpek Örnek"]})
@@ -406,7 +426,7 @@ class Screens(AppTest):
         self.new_operation(page, "<img src=x onerror=alert(1)>")
         self.press(page, "Kişi ekle", "link")
         self.add(page, "<b>Ahmet</b> \"Örnek\"")
-        self.press(page, "Bitti, kadroya dön")
+        self.press(page, "Bitti")
         self.title(page, "<img src=x onerror=alert(1)>")
         self.assertEqual(self.roster(page), {"Kurtarma": ["<b>Ahmet</b> \"Örnek\""]})
         self.assertEqual(page.locator("#view b, img").count(), 0)
@@ -433,6 +453,7 @@ class Screens(AppTest):
         page.get_by_label("Kadro").select_option("26 Şubat kadrosu (1 kişi, misafirler hariç)")
         self.press(page, "Oluştur")
         self.title(page, "İkinci")
+        self.press(page, "İkisi de")
         self.assertEqual(self.roster(page), {"Arama": ["Ahmet Örnek"]})
         self.press(page, "Geri")
         self.title(page, "Site Tally")
@@ -440,7 +461,7 @@ class Screens(AppTest):
 
         page.locator(".op").last.click()
         self.press(page, "Yeniden aç")
-        expect(page.locator(".state")).to_have_text("Sürüyor")
+        expect(page.locator(".state")).to_have_count(0)
         self.press(page, "Operasyonu bitir")
         self.answer(page, "Bitir")
         self.press(page, "Sil")
@@ -459,8 +480,11 @@ class Screens(AppTest):
         self.add(page, "Ahmet Örnek")
         page.go_back()
         self.title(page, "Tatbikat")
+        self.to_team(page)
         self.press(page, "Ahmet Örnek", "link")
         self.press(page, "Geri")
+        self.title(page, "Kadro")
+        page.go_back()
         self.title(page, "Tatbikat")
         self.press(page, "Operasyonu bitir")
         page.evaluate("history.back()")  # takes the question away together with the screen
@@ -490,12 +514,13 @@ class Screens(AppTest):
         page.fill("#name", "Tatbikat")
         page.evaluate(twice)
         self.title(page, "Tatbikat")
+        self.press(page, "Enkaz")
         self.press(page, "Kişi ekle", "link")
         page.fill("#name", "Ahmet Örnek")
         page.get_by_role("radio", name="Arama").check()
         page.evaluate(twice)
         expect(page.locator(".added")).to_contain_text("eklendi")
-        self.assertEqual([e["kind"] for e in self.stored(page)], ["op.new", "person.add"])
+        self.assertEqual([e["kind"] for e in self.stored(page)], ["op.new", "area.add", "person.add"])
 
     def test_small_screens_and_large_targets(self):
         page = self.open(viewport={"width": 320, "height": 568})
@@ -511,10 +536,21 @@ class Screens(AppTest):
         check()
         page.get_by_label("Ayşe Örnek için görev").select_option("Yönetim")
         self.press(page, "2 kişiyi ekle")
-        expect(page.locator(".part")).to_contain_text("2 kişi")
+        expect(page.locator(".chip")).to_have_count(2)
         check()
+        self.press(page, "Ayşe Örnek", exact=False)
+        check()
+        page.locator("#gate").get_by_role("button", name="Enkaz A").click()
+        check()
+        self.press(page, "Eksik var")
+        check()
+        self.answer(page, "Vazgeç")
         self.press(page, "Kişi ekle", "link")
         self.title(page, "Kişi ekle")
+        check()
+        self.press(page, "Geri")
+        self.press(page, "Alanlar", "link")
+        self.title(page, "Alanlar")
         check()
 
     def test_time_as_at_the_site(self):
@@ -531,10 +567,623 @@ class Screens(AppTest):
 
     def test_events_of_a_newer_version_are_kept(self):
         page = self.open()
-        self.js(page, "db", "await m.append('x', 'aa', [{ kind: 'op.new', name: 'A' }, { kind: 'gate.in', person: 'p' }])")
+        self.js(page, "db", "await m.append('x', 'aa', [{ kind: 'op.new', name: 'A' }, { kind: 'drill.start', person: 'p' }])")
         page.reload()
         expect(page.locator(".op")).to_contain_text("0 kişi")
         self.assertEqual(len(self.stored(page)), 2)
+
+
+class GateTest(AppTest):
+    """At a gate. Nothing here may ever lose a person: whoever is on the team is in exactly one box."""
+    TEAM = "Kurtarma: Ahmet Örnek, Berk Örnek, Cem Örnek\nArama: Deniz Örnek\nElif Örnek - Medikal\nİpek Örnek - Misafir"
+
+    def gate(self, gate="Enkaz", team=TEAM, **options):
+        page = self.open(**options)
+        self.new_operation(page, gate=gate)
+        self.paste(page, team)
+        page.locator("#result .main").click()
+        expect(page.locator(".chip")).not_to_have_count(0)
+        return page
+
+    def chip(self, page, name):
+        return page.locator(".chip", has_text=name)
+
+    def where(self, page):
+        """The board as it is on the screen: {box: [names]}. Checks that the numbers on it agree."""
+        found = page.evaluate("""() => [...document.querySelectorAll('.box')].map((box) => [box.querySelector('h2').textContent,
+          Number(box.querySelector('.head strong').textContent), [...box.querySelectorAll('.name')].map((n) => n.textContent.split(' ')[0])])""")
+        for name, number, people in found:
+            self.assertEqual(number, len(people), name)
+        everybody = [person for _, _, people in found for person in people]
+        self.assertEqual(len(everybody), len(set(everybody)))
+        self.assertEqual(sorted(everybody), sorted(p["name"].split()[0] for p in self.people(page)))
+        return {name: people for name, _, people in found}
+
+    def people(self, page):
+        return self.js(page, "store", "return [...m.operations()[0].people.values()]")
+
+    def to(self, page, place):
+        """Chooses a place at the lower edge, a moment after the last tap, as a person would."""
+        page.wait_for_timeout(420)
+        page.locator("#gate .buttons").get_by_role("button", name=place, exact=True).click()
+
+    def move(self, page, place, *names, gear="full"):
+        for name in names:
+            self.chip(page, name).click()
+        self.to(page, place)
+        if gear:
+            self.answer(page, "Tam, girdi" if len(names) == 1 else f"Hepsi tam, {len(names)} kişi girdi")
+        expect(page.locator("#gate")).not_to_contain_text("nereye geçti")
+
+    def newest(self, page):
+        """The newest entry on the screen of the gate log, line by line, without its time."""
+        time, *lines = [line for line in page.locator(".log li").first.inner_text().split("\n") if line]
+        self.assertRegex(time, r"^\d\d:\d\d$")
+        return lines
+
+    def gate_log(self, page):
+        """What was written at the gates, without what the store adds to every event."""
+        return [{k: v for k, v in e.items() if k not in ("op", "dev", "seq", "at", "tz")} for e in self.stored(page) if e["kind"] in ("move", "gear", "undo")]
+
+
+FULL = ["helmet", "goggles", "ears", "mask", "gloves", "boots"]
+
+
+class Board(GateTest):
+    def test_which_gate(self):
+        for gate, areas in (("BoO", ["BoO"]), ("Enkaz", ["Enkaz A"]), ("İkisi de", ["Enkaz A", "BoO"])):
+            with self.subTest(gate):
+                self.assertEqual(list(self.where(self.gate(gate))), [*areas, "Dışarıda"])
+
+    def test_in_and_out(self):
+        page = self.gate()
+        expect(page.locator("#gate")).to_contain_text("Bir isme dokunun")
+        expect(self.chip(page, "Ahmet")).to_contain_text("--:-- · Kurtarma")  # nothing is known about him yet
+        self.chip(page, "Ahmet").click()
+        expect(self.chip(page, "Ahmet")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#gate")).to_contain_text("Ahmet Örnek nereye geçti?")
+        self.assertEqual(page.locator("#gate .main").all_inner_texts(), ["Enkaz A"])  # he is outside already
+        self.to(page, "Enkaz A")
+        self.assertEqual(page.locator(".gear li").all_inner_texts(), ["Kask", "Gözlük", "Kulaklık", "Maske", "Eldiven", "Bot"])
+        self.answer(page, "Tam, girdi")
+        expect(page.locator(".site .chip")).to_have_count(1)
+        self.assertEqual(self.where(page), {"Enkaz A": ["Ahmet"], "Dışarıda": ["Berk", "Cem", "Deniz", "Elif", "İpek"]})
+        self.assertRegex(self.chip(page, "Ahmet").inner_text(), r"^Ahmet Örnek\n\d\d:\d\d · Kurtarma$")
+        self.assertRegex(page.locator("#gate p").inner_text(), r"^\d\d:\d\d\nEnkaz A giriş: Ahmet Örnek$")
+        self.move(page, "Dışarı", "Ahmet", gear=None)
+        self.assertEqual(self.where(page)["Enkaz A"], [])
+        self.assertEqual(self.gate_log(page), [
+            {"kind": "move", "person": "ahmet ornek", "from": None, "to": "enkaz a", "gear": FULL},
+            {"kind": "move", "person": "ahmet ornek", "from": "enkaz a", "to": None}])
+
+    def test_nobody_enters_without_a_look_at_the_equipment(self):
+        page = self.gate()
+        self.chip(page, "Ahmet").click()
+        for leave in (lambda: self.answer(page, "Vazgeç"), lambda: page.keyboard.press("Escape")):
+            self.to(page, "Enkaz A")
+            leave()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+            self.assertEqual(self.where(page)["Enkaz A"], [])
+        # not even past the screen
+        refused = self.js(page, "store", """const op = m.operations()[0];
+          try { await m.pass(op.id, ['ahmet ornek'], 'enkaz a'); return 'written'; } catch (error) { return error.message; }""")
+        self.assertEqual(refused, "nobody looked at the equipment")
+        self.assertEqual(self.gate_log(page), [])
+        # the camp asks for nothing
+        page = self.gate("BoO")
+        self.move(page, "BoO", "Ahmet", gear=None)
+        self.assertEqual(self.where(page)["BoO"], ["Ahmet"])
+
+    def test_whoever_lacks_something_stays(self):
+        page = self.gate()
+        for name in ("Ahmet", "Berk", "Deniz"):
+            self.chip(page, name).click()
+        self.to(page, "Enkaz A")
+        self.press(page, "Eksik var")
+        expect(page.get_by_role("button", name="Eksiği işaretleyin")).to_be_disabled()
+        page.locator("summary", has_text="Deniz").click()
+        for piece in ("Maske", "Bot"):
+            page.locator("details[open]").get_by_role("checkbox", name=piece).check()
+        expect(page.locator("details[open] summary")).to_contain_text("eksik: maske, bot")
+        page.wait_for_timeout(420)
+        self.answer(page, "2 kişi girdi, 1 kişi kaldı")
+        expect(page.locator(".site .chip")).to_have_count(2)
+        self.assertEqual(self.where(page)["Dışarıda"], ["Cem", "Deniz", "Elif", "İpek"])
+        expect(self.chip(page, "Deniz")).to_contain_text("eksik: maske, bot")
+        self.assertRegex(page.locator("#gate p").inner_text(), r"^\d\d:\d\d\nEnkaz A giriş: Ahmet Örnek, Berk Örnek\nEnkaz A giremedi: Deniz Örnek$")
+        self.assertEqual(self.gate_log(page)[2], {"kind": "gear", "person": "deniz ornek", "to": "enkaz a", "missing": ["mask", "boots"]})
+        self.move(page, "Enkaz A", "Deniz")  # came back with everything
+        expect(self.chip(page, "Deniz")).not_to_contain_text("eksik")
+        # one alone: nobody goes in
+        self.chip(page, "Cem").click()
+        self.to(page, "Enkaz A")
+        self.press(page, "Eksik var")
+        page.get_by_role("checkbox", name="Kask").check()
+        page.wait_for_timeout(420)
+        self.answer(page, "Eksiği yaz, giriş yok")
+        expect(self.chip(page, "Cem")).to_contain_text("eksik: kask")
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet", "Berk", "Deniz"])
+
+    def test_a_whole_box(self):
+        page = self.gate("İkisi de")
+        self.press(page, "Hepsi")
+        expect(page.locator("#gate")).to_contain_text("6 kişi nereye geçti?")
+        self.assertEqual(page.locator("#gate .main").all_inner_texts(), ["Enkaz A", "BoO"])
+        self.to(page, "BoO")
+        expect(page.locator(".camp .chip")).to_have_count(6)
+        self.assertEqual(self.where(page), {"Enkaz A": [], "BoO": ["Ahmet", "Berk", "Cem", "Deniz", "Elif", "İpek"], "Dışarıda": []})
+        self.assertIn("BoO giriş: Ahmet Örnek ve 5 kişi daha", page.locator("#gate p").inner_text())
+        self.press(page, "Hepsi")
+        self.press(page, "Hepsi")  # and none
+        expect(page.locator("[aria-pressed=true]")).to_have_count(0)
+        self.chip(page, "Cem").click()
+        self.press(page, "Vazgeç")
+        expect(page.locator("[aria-pressed=true]")).to_have_count(0)
+
+    def test_straight_from_the_camp(self):
+        page = self.gate("İkisi de")
+        self.move(page, "BoO", "Ahmet", "Berk", gear=None)
+        for name in ("Ahmet", "Berk", "Cem"):  # Cem was never written down in the camp
+            self.chip(page, name).click()
+        self.to(page, "Enkaz A")
+        self.answer(page, "Hepsi tam, 3 kişi girdi")
+        expect(page.locator(".site .chip")).to_have_count(3)
+        self.press(page, "Kayıtlar", "link")
+        self.assertEqual(self.newest(page), ["BoO → Enkaz A, ekipman tam", "Ahmet Örnek (Kurtarma)", "Berk Örnek (Kurtarma)", "Enkaz A giriş, ekipman tam", "Cem Örnek (Kurtarma)"])
+
+    def test_undo(self):
+        page = self.gate()
+        self.js(page, "store", """const op = m.operations()[0]; const real = Date.now;
+          const db = await import('./js/db.js'); const [first] = await db.readAll();
+          await db.append(op.id, first.dev, [{ kind: 'move', person: 'ahmet ornek', from: null, to: 'enkaz a', gear: [] }], new Date(Date.now() - 24 * 3600 * 1000));""")
+        page.reload()
+        before = self.chip(page, "Ahmet").inner_text()
+        self.assertRegex(before, r"^Ahmet Örnek\n\d+ \w+ \d\d:\d\d · Kurtarma$")  # not of today: with the day
+        self.move(page, "Dışarı", "Ahmet", gear=None)
+        page.wait_for_timeout(420)
+        self.press(page, "Geri al")
+        expect(page.locator("#gate")).to_contain_text("geri alındı")
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet"])
+        self.assertEqual(self.chip(page, "Ahmet").inner_text(), before)  # still inside since yesterday, and not since the undo
+        expect(page.get_by_role("button", name="Geri al")).to_have_count(0)  # one step, or a second tap would take back what is right
+        page.reload()
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet"])
+        self.assertEqual([e["kind"] for e in self.gate_log(page)], ["move", "move", "undo"])  # nothing was deleted
+        self.press(page, "Kayıtlar", "link")
+        expect(page.locator(".log")).to_have_count(2)  # two days
+        *entry, taken_back = self.newest(page)
+        self.assertEqual(entry, ["Enkaz A çıkış", "Ahmet Örnek (Kurtarma)"])
+        self.assertRegex(taken_back, r"^Geri alındı, \d\d:\d\d$")
+
+    def test_undo_takes_back_the_whole_entry(self):
+        page = self.gate()
+        for name in ("Ahmet", "Berk"):
+            self.chip(page, name).click()
+        self.to(page, "Enkaz A")
+        self.press(page, "Eksik var")
+        page.locator("summary", has_text="Berk").click()
+        page.locator("details[open]").get_by_role("checkbox", name="Kask").check()
+        page.wait_for_timeout(420)
+        self.answer(page, "1 kişi girdi, 1 kişi kaldı")
+        page.wait_for_timeout(420)
+        self.press(page, "Geri al")
+        expect(page.locator("#gate")).to_contain_text("geri alındı")
+        self.assertEqual(self.where(page)["Enkaz A"], [])
+        expect(self.chip(page, "Berk")).not_to_contain_text("eksik")
+
+    def test_a_double_tap_writes_nothing_more(self):
+        """What comes up under the finger is not pressed by the second half of a double tap."""
+        page = self.gate("İkisi de")
+        self.chip(page, "Ahmet").click()
+        page.wait_for_timeout(420)
+        camp = page.locator("#gate").get_by_role("button", name="BoO").bounding_box()
+        x, y = camp["x"] + camp["width"] / 2, camp["y"] + camp["height"] / 2
+        page.mouse.click(x, y)
+        expect(page.get_by_role("button", name="Geri al")).to_be_visible()
+        undo = page.get_by_role("button", name="Geri al").bounding_box()
+        self.assertTrue(undo["x"] < x < undo["x"] + undo["width"] and undo["y"] < y < undo["y"] + undo["height"])  # it came up right there
+        page.evaluate("""([clientX, clientY]) => { const undo = [...document.querySelectorAll('#gate button')].pop();
+          for (let i = 0; i < 2; i += 1) undo.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY, detail: i + 1 })); }""", [x, y])
+        page.wait_for_timeout(200)
+        self.assertEqual([e["kind"] for e in self.gate_log(page)], ["move"])
+
+    def test_choosing_moves_nobody(self):
+        """If the names shifted when one is chosen, the next tap would choose the wrong person."""
+        page = self.gate("İkisi de", self.TEAM + "\nMuhammedabdurrahman Örnekoğullarından - Kurtarma")
+        places = "() => [...document.querySelectorAll('.chip, .box')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })"
+        before = page.evaluate(places)
+        for name in ("Muhammed", "Berk"):
+            self.chip(page, name).click()
+        page.evaluate("scrollTo(0, 0)")
+        self.assertEqual(page.evaluate(places), before)
+
+    def test_nobody_goes_in_twice(self):
+        """Two windows, and the second does not know yet what the first has written."""
+        page = self.gate()
+        self.js(page, "store", """const { id } = m.operations()[0];
+          for (let i = 0; i < 2; i += 1) await m.pass(id, ['ahmet ornek', 'nobody'], 'enkaz a', new Map());""")
+        self.assertEqual(len(self.gate_log(page)), 1)
+
+    def test_the_longest_inside_come_first(self):
+        page = self.gate()
+        for name in ("Elif", "Cem", "Ahmet"):
+            self.move(page, "Enkaz A", name)
+        self.assertEqual(self.where(page)["Enkaz A"], ["Elif", "Cem", "Ahmet"])
+
+    def test_nobody_is_struck_off_while_inside(self):
+        page = self.gate()
+        self.move(page, "Enkaz A", "Ahmet", "Berk")
+        self.to_team(page)
+        self.press(page, "Ahmet Örnek", "link")
+        self.press(page, "Kadrodan çıkar")
+        expect(page.get_by_role("dialog")).to_contain_text("Ahmet Örnek şu an içeride görünüyor (Enkaz A)")
+        self.answer(page, "Tamam")
+        page.fill("#name", "Ahmet Örnekoğlu")
+        self.press(page, "Kaydet")
+        self.press(page, "Geri")
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet", "Berk"])  # a new name does not move him
+        self.press(page, "Operasyonu bitir")
+        expect(page.get_by_role("dialog")).to_contain_text("Enkazda 2 kişi görünüyor")
+        expect(page.get_by_role("dialog")).to_contain_text("Ahmet Örnekoğlu, Berk Örnek")
+        self.answer(page, "Tamam")
+        self.move(page, "Dışarı", "Ahmet", "Berk", gear=None)
+        self.press(page, "Operasyonu bitir")
+        self.answer(page, "Bitir")
+        expect(page.locator(".state")).to_have_text("Bitti")
+        self.assertEqual(self.where(page), {"Enkaz A": [], "Dışarıda": ["Ahmet", "Berk", "Cem", "Deniz", "Elif", "İpek"]})
+        expect(page.locator("button.chip, #gate, .box button")).to_have_count(0)  # to look at only
+
+    def test_nobody_is_struck_off_who_went_in_a_moment_ago(self):
+        page = self.gate()
+        self.to_team(page)
+        self.press(page, "Ahmet Örnek", "link")
+        other = self.show(page.context, f"#/op/{page.url.split('/op/')[1].split('/')[0]}")
+        self.move(other, "Enkaz A", "Ahmet")
+        page.wait_for_timeout(200)
+        self.press(page, "Kadrodan çıkar")
+        expect(page.get_by_role("dialog")).to_contain_text("şu an içeride görünüyor")
+
+    def test_areas(self):
+        page = self.gate()
+        self.press(page, "Alanlar", "link")
+        for name in ("Enkaz B", "Okul"):
+            self.press(page, "Enkaz ekle")
+            box = page.get_by_role("dialog").get_by_role("textbox")
+            expect(box).to_have_value("Enkaz B" if name == "Enkaz B" else "Enkaz C")
+            box.fill(name)
+            self.answer(page, "Kaydet")
+            expect(page.locator(".area", has_text=name)).to_have_count(1)
+        self.press(page, "BoO ekle")
+        self.answer(page, "Kaydet")
+        expect(page.get_by_role("button", name="BoO ekle")).to_have_count(0)
+        page.locator(".area", has_text="Okul").get_by_role("button", name="Adı").click()
+        page.get_by_role("dialog").get_by_role("textbox").fill("ENKAZ b")
+        self.answer(page, "Kaydet")
+        expect(page.get_by_role("dialog")).to_contain_text("ENKAZ b zaten var")
+        self.answer(page, "Tamam")
+        page.locator(".area", has_text="Okul").get_by_role("button", name="Adı").click()
+        page.get_by_role("dialog").get_by_role("textbox").fill("Lise")
+        self.answer(page, "Kaydet")
+        expect(page.locator(".area .name")).to_have_text(["Enkaz A", "Enkaz B", "Lise", "BoO"])
+        self.press(page, "Geri")
+        self.assertEqual(list(self.where(page)), ["Enkaz A", "Enkaz B", "Lise", "BoO", "Dışarıda"])
+        self.move(page, "Lise", "Ahmet")
+        self.press(page, "Alanlar", "link")
+        page.locator(".area", has_text="Lise").get_by_role("button", name="Kaldır").click()
+        expect(page.get_by_role("dialog")).to_contain_text("Lise: içeride 1 kişi görünüyor")
+        self.answer(page, "Tamam")
+        self.press(page, "Geri")
+        self.move(page, "Dışarı", "Ahmet", gear=None)
+        self.press(page, "Alanlar", "link")
+        page.locator(".area", has_text="Lise").get_by_role("button", name="Kaldır").click()
+        self.answer(page, "Kaldır")
+        expect(page.locator(".area")).to_have_count(3)
+        self.press(page, "Geri")
+        self.assertEqual(list(self.where(page)), ["Enkaz A", "Enkaz B", "BoO", "Dışarıda"])
+        # Ahmet had not come out after all: the area comes back with him
+        page.wait_for_timeout(420)
+        self.press(page, "Geri al")
+        expect(page.locator("#gate")).to_contain_text("geri alındı")
+        self.assertEqual(self.where(page)["Lise"], ["Ahmet"])
+
+    def test_an_operation_of_an_older_version(self):
+        page = self.open()
+        self.js(page, "db", """await m.append('x', 'aa', [{ kind: 'op.new', name: 'Eski' },
+          { kind: 'person.add', person: 'ahmet ornek', name: 'Ahmet Örnek', role: 'rescue' }]);""")
+        page.reload()
+        page.locator(".op").click()
+        self.press(page, "Enkaz")
+        expect(page.locator(".chip")).to_have_count(1)
+        self.assertEqual(self.where(page), {"Enkaz A": [], "Dışarıda": ["Ahmet"]})
+
+    def test_who_is_chosen_is_kept_and_forgotten(self):
+        page = self.gate()
+        self.chip(page, "Ahmet").click()
+        other = self.show(page.context, f"#{page.url.split('#')[1]}")
+        self.move(other, "Enkaz A", "Berk")
+        expect(page.locator(".site .chip")).to_have_count(1)  # another window has written; the choice here stays
+        expect(self.chip(page, "Ahmet")).to_have_attribute("aria-pressed", "true")
+        # nothing changes behind a question; it comes when that is answered
+        self.to(page, "Enkaz A")
+        self.move(other, "Enkaz A", "Cem")
+        page.wait_for_timeout(200)
+        expect(page.locator(".site .chip")).to_have_count(1)
+        self.answer(page, "Vazgeç")
+        expect(page.locator(".site .chip")).to_have_count(2)
+        self.press(page, "Kayıtlar", "link")
+        self.press(page, "Geri")  # but whoever was chosen long ago must not go along with the next one
+        expect(page.locator(".chip")).to_have_count(6)
+        expect(page.locator("[aria-pressed=true]")).to_have_count(0)
+
+    def test_what_could_not_be_saved_has_not_happened(self):
+        page = self.gate()
+        self.move(page, "Enkaz A", "Ahmet")
+        page.evaluate("() => { IDBObjectStore.prototype.add = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
+        self.chip(page, "Ahmet").click()
+        self.to(page, "Dışarı")
+        expect(page.locator("#alarm")).to_have_text("KAYDEDİLEMEDİ. Bunu kâğıda yazın.")
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet"])
+        self.assertTrue(self.problems)
+        self.problems.clear()
+
+    def test_the_lower_edge_covers_nobody(self):
+        for width, height in ((320, 568), (393, 760), (1280, 720)):
+            with self.subTest(width):
+                page = self.gate("İkisi de", "\n".join(f"Ali {chr(65 + n // 26)}{chr(65 + n % 26)} - Kurtarma" for n in range(40)), viewport={"width": width, "height": height})
+                self.press(page, "Hepsi")
+                page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+                last, bar = page.locator("footer").bounding_box(), page.locator("#gate").bounding_box()
+                self.assertLessEqual(last["y"] + last["height"], bar["y"])
+
+
+class Dragging(GateTest):
+    """People are carried from box to box, with a mouse and with a finger."""
+
+    def middle(self, target):
+        box = target.bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 40)
+
+    def carry(self, page, name, target, drop=True):
+        page.mouse.move(*self.middle(self.chip(page, name)))
+        page.mouse.down()
+        x, y = target if isinstance(target, tuple) else self.middle(target)
+        page.mouse.move(x, y, steps=5)
+        if drop:
+            page.mouse.up()
+
+    def test_into_a_box(self):
+        page = self.gate("İkisi de", viewport={"width": 1200, "height": 800})
+        self.carry(page, "Ahmet", page.locator(".camp"), drop=False)
+        expect(page.locator("#shadow")).to_have_text("Ahmet Örnek")
+        expect(page.locator(".over")).to_have_count(1)
+        expect(page.locator(".camp")).to_have_class(re.compile("over"))
+        page.mouse.up()
+        expect(page.locator(".camp .chip")).to_have_count(1)
+        expect(page.locator("#shadow, .over, [aria-pressed=true]")).to_have_count(0)
+        self.carry(page, "Berk", page.locator(".site"))
+        self.answer(page, "Tam, girdi")
+        expect(page.locator(".site .chip")).to_have_count(1)
+        self.carry(page, "Cem", page.locator(".site"))
+        self.answer(page, "Vazgeç")  # back to where he was
+        expect(page.locator("[aria-pressed=true]")).to_have_count(0)
+        self.assertEqual(self.where(page), {"Enkaz A": ["Berk"], "BoO": ["Ahmet"], "Dışarıda": ["Cem", "Deniz", "Elif", "İpek"]})
+        self.carry(page, "Berk", page.locator(".out"))
+        expect(page.locator(".site .chip")).to_have_count(0)
+        self.assertEqual(len(self.gate_log(page)), 3)
+
+    def test_all_who_are_chosen_come_along(self):
+        page = self.gate("İkisi de", viewport={"width": 1200, "height": 800})
+        for name in ("Ahmet", "Berk", "Cem"):
+            self.chip(page, name).click()
+        self.carry(page, "Berk", page.locator(".camp"), drop=False)
+        expect(page.locator("#shadow")).to_have_text("Ahmet Örnek ve 2 kişi daha")
+        page.mouse.up()
+        expect(page.locator(".camp .chip")).to_have_count(3)
+        self.chip(page, "Berk").click()
+        self.carry(page, "Ahmet", page.locator(".out"))  # not one of the chosen: he goes alone
+        expect(page.locator(".out .chip")).to_have_count(4)
+        self.assertEqual(self.where(page)["BoO"], ["Berk", "Cem"])
+
+    def test_let_go_anywhere_else(self):
+        """Nothing happens over the bar, over the same box, with Escape, or if the mouse has left the window."""
+        page = self.gate("İkisi de", viewport={"width": 1200, "height": 800})
+        self.carry(page, "Ahmet", page.locator("#bar"))
+        self.carry(page, "Ahmet", self.middle(self.chip(page, "Elif")))
+        self.carry(page, "Ahmet", (-40, 300))
+        self.carry(page, "Ahmet", page.locator(".camp"), drop=False)
+        page.keyboard.press("Escape")
+        expect(page.locator("#shadow")).to_have_count(0)
+        page.mouse.up()
+        page.wait_for_timeout(100)
+        expect(page.locator("#shadow, .over, [aria-pressed=true]")).to_have_count(0)
+        self.assertEqual(self.gate_log(page), [])
+        self.chip(page, "Ahmet").click()  # and the next click is a click again
+        expect(self.chip(page, "Ahmet")).to_have_attribute("aria-pressed", "true")
+
+    def test_onto_a_button_at_the_lower_edge(self):
+        """On a phone the box may be out of sight. The places to go to come up at the lower edge."""
+        page = self.gate()
+        self.carry(page, "Ahmet", (200, 300), drop=False)
+        x, y = self.middle(page.locator("#gate .buttons").get_by_role("button", name="Enkaz A"))
+        page.mouse.move(x, y, steps=4)
+        page.mouse.up()
+        self.answer(page, "Tam, girdi")
+        expect(page.locator(".site .chip")).to_have_count(1)
+
+    def test_a_place_that_comes_up_under_the_pointer_is_not_meant(self):
+        page = self.gate("İkisi de", viewport={"width": 393, "height": 600})
+        self.js(page, "store", "await m.addAreas(m.operations()[0].id, ['site', 'Enkaz B'], ['site', 'Enkaz C'])")
+        page.reload()
+        self.move(page, "BoO", "Ahmet", gear=None)
+        chip = self.chip(page, "Cem")
+        chip.evaluate("(e) => scrollTo(0, scrollY + e.getBoundingClientRect().top + 40 - document.querySelector('#gate').getBoundingClientRect().top)")  # just above the lower edge
+        x, y = self.middle(chip)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 15, y, steps=3)
+        self.assertTrue(page.evaluate("([x, y]) => Boolean(document.elementFromPoint(x, y).closest('#gate [data-to]'))", [x + 15, y]))  # it lies over the person now
+        expect(page.locator(".over")).to_have_count(0)
+        page.mouse.up()
+        page.wait_for_timeout(100)
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        self.assertEqual(len(self.gate_log(page)), 1)
+
+    def test_nothing_is_drawn_again_while_somebody_is_in_the_hand(self):
+        page = self.gate(viewport={"width": 900, "height": 800})
+        other = self.show(page.context, f"#{page.url.split('#')[1]}")
+        self.carry(page, "Ahmet", page.locator(".site"), drop=False)
+        self.js(other, "store", "await m.load(); await m.pass(m.operations()[0].id, ['berk ornek'], 'enkaz a', new Map())")
+        self.assertEqual(len(self.gate_log(other)), 1)
+        page.wait_for_timeout(200)
+        expect(page.locator(".site .chip")).to_have_count(0)
+        page.mouse.up()
+        self.answer(page, "Tam, girdi")
+        expect(page.locator(".site .chip")).to_have_count(2)
+        self.assertEqual(self.where(page)["Enkaz A"], ["Berk", "Ahmet"])
+
+    def finger(self, page):
+        cdp = page.context.new_cdp_session(page)
+
+        def touch(kind, x=None, y=None):
+            cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if x is None else [{"x": x, "y": y}]})
+        return touch
+
+    @only_chromium
+    def test_with_a_finger(self):
+        page = self.gate()
+        touch = self.finger(page)
+        x, y = self.middle(self.chip(page, "Ahmet"))
+        # one that moves at once is scrolling
+        touch("touchStart", x, y)
+        for step in range(1, 12):
+            touch("touchMove", x, y - 12 * step)
+        touch("touchEnd")
+        expect(page.locator("#shadow, [aria-pressed=true]")).to_have_count(0)
+        page.wait_for_function("scrollY > 60")
+        page.wait_for_timeout(500)
+        page.evaluate("scrollTo(0, 0)")
+        # one that rests first lifts, and the page stays where it is
+        x, y = self.middle(self.chip(page, "Ahmet"))
+        touch("touchStart", x, y)
+        page.wait_for_timeout(400)
+        expect(page.locator("#shadow")).to_have_text("Ahmet Örnek")
+        to_x, to_y = self.middle(page.locator(".site"))
+        for step in range(1, 9):
+            touch("touchMove", x + (to_x - x) * step / 8, y + (to_y - y) * step / 8)
+        expect(page.locator(".site")).to_have_class(re.compile("over"))
+        touch("touchEnd")
+        self.assertEqual(page.evaluate("scrollY"), 0)
+        self.answer(page, "Tam, girdi")
+        expect(page.locator(".site .chip")).to_have_count(1)
+
+    @only_chromium
+    def test_a_slow_tap_is_a_tap(self):
+        """With gloves a tap may take longer than it takes to lift somebody."""
+        page = self.gate()
+        touch = self.finger(page)
+        x, y = self.middle(self.chip(page, "Ahmet"))
+        for hold in (100, 400, 900):
+            for chosen in ("true", "false"):
+                with self.subTest(hold, chosen=chosen):
+                    touch("touchStart", x, y)
+                    page.wait_for_timeout(hold)
+                    touch("touchMove", x + 4, y + 3)  # no finger rests quite still
+                    touch("touchEnd")
+                    expect(self.chip(page, "Ahmet")).to_have_attribute("aria-pressed", chosen)
+                    page.wait_for_timeout(150)
+                    expect(self.chip(page, "Ahmet")).to_have_attribute("aria-pressed", chosen)
+        touch("touchStart", x, y)
+        page.wait_for_timeout(400)
+        touch("touchCancel")  # a call comes in
+        expect(page.locator("#shadow, [aria-pressed=true]")).to_have_count(0)
+
+
+class Log(AppTest):
+    """What the list of events says, worked out here a second time and in another way."""
+
+    def test_everybody_is_somewhere(self):
+        page = self.open()
+        chance = random.Random(2)
+        found = {"moves": 0, "undone": 0, "refused": 0}
+        for _ in range(60):
+            team, areas, place, since, history, events, last = {}, {}, {}, {}, [], [], None
+            seq = 0
+
+            def write(*entries):
+                nonlocal seq
+                for entry in entries:
+                    seq += 1
+                    events.append({"op": "x", "dev": "aa", "seq": seq, "at": at, "tz": 180, **entry})
+                return [f"aa-{seq - n}" for n in range(len(entries))][::-1]
+            at = 0
+            write({"kind": "op.new", "name": "A"})
+            for step in range(60):
+                at = 1000 * (step + 1) - 5000 * (step % 9 == 0)  # now and then the clock is set back
+                roll = chance.random()
+                if roll < .2 or len(team) < 3:
+                    key = f"p{seq}"
+                    write({"kind": "person.add", "person": key, "name": key, "role": "rescue"})
+                    team[key], place[key], since[key] = key, None, None
+                elif roll < .3:
+                    key = f"a{seq}"
+                    write({"kind": "area.add", "area": key, "type": chance.choice(["site", "camp"]), "name": key})
+                    areas[key] = True
+                elif roll < .35 and areas:
+                    write({"kind": "area.remove", "area": chance.choice(list(areas))})  # even with people in it
+                elif roll < .4:
+                    gone = chance.choice(list(team))
+                    write({"kind": "person.remove", "person": gone})
+                    del team[gone]
+                elif roll < .5 and last:
+                    names, before = last
+                    write(*({"kind": "undo", "of": name} for name in names))
+                    for key, old in before.items():
+                        if key in team:
+                            place[key], since[key] = old
+                    last = None
+                    found["undone"] += 1
+                elif roll < .55:
+                    write({"kind": "gear", "person": chance.choice(list(team)), "to": chance.choice([*areas, "elsewhere"]), "missing": ["mask"]})
+                    last = None
+                    found["refused"] += 1
+                else:
+                    to = chance.choice([None, *areas])
+                    who = [key for key in chance.sample(list(team), chance.randint(1, len(team))) if place[key] != to]
+                    if not who:
+                        continue
+                    before = {key: (place[key], since[key]) for key in who}
+                    names = write(*({"kind": "move", "person": key, "from": place[key], "to": to} for key in who))
+                    for key, name in zip(who, names):
+                        place[key], since[key] = to, name
+                    last = names, before
+                    found["moves"] += len(who)
+            history.append(events)
+            boxes = self.js(page, "log", """const op = m.replay(arg);
+              return m.boxes(op).map((box) => [box.id, box.people.map((p) => [p.id, p.since && `${p.since.dev}-${p.since.seq}`])])""", events)
+            seen = [(person, box, since_) for box, people in boxes for person, since_ in people]
+            self.assertEqual(sorted(seen, key=str), sorted(((key, place[key], since[key]) for key in team), key=str))
+            self.assertEqual(len(seen), len(team))
+        self.assertTrue(all(number > 40 for number in found.values()), found)
+
+    def test_an_area_nobody_has_heard_of_still_holds_people(self):
+        page = self.open()
+        boxes = self.js(page, "log", "return m.boxes(m.replay(arg)).map((box) => [box.name ?? null, box.people.length])", [
+            {"op": "x", "dev": "aa", "seq": 1, "at": 1, "tz": 0, "kind": "op.new", "name": "A"},
+            {"op": "x", "dev": "aa", "seq": 2, "at": 1, "tz": 0, "kind": "person.add", "person": "p", "name": "P", "role": "rescue"},
+            {"op": "x", "dev": "aa", "seq": 3, "at": 2, "tz": 0, "kind": "move", "person": "p", "from": None, "to": "enkaz z"},
+            {"op": "x", "dev": "aa", "seq": 4, "at": 2, "tz": 0, "kind": "area.name", "area": "enkaz q", "name": "Q"},
+            {"op": "x", "dev": "aa", "seq": 5, "at": 2, "tz": 0, "kind": "person.edit", "person": "q", "name": "Q", "role": "rescue"}])
+        self.assertEqual(boxes, [["enkaz z", 1], [None, 0]])
+
+    def test_what_was_known_at_any_moment(self):
+        """The first events of the list give the state after them, with mistakes that were found only later."""
+        page = self.open()
+        events = [{"op": "x", "dev": "aa", "seq": n + 1, "at": n, "tz": 0, **e} for n, e in enumerate([
+            {"kind": "op.new", "name": "A"}, {"kind": "area.add", "area": "s", "type": "site", "name": "S"},
+            {"kind": "person.add", "person": "p", "name": "P", "role": "rescue"},
+            {"kind": "move", "person": "p", "from": None, "to": "s"}, {"kind": "move", "person": "p", "from": "s", "to": None}, {"kind": "undo", "of": "aa-5"}])]
+        inside = [self.js(page, "log", "return m.boxes(m.replay(arg))[0].people.length", events[:n]) for n in (3, 4, 5, 6)]
+        self.assertEqual(inside, [0, 1, 0, 1])
 
 
 class Keeping(AppTest):
@@ -600,7 +1249,7 @@ class Keeping(AppTest):
           IDBObjectStore.prototype.add = function (value) { if (++n === 3) throw new Error('disk full'); return real.call(this, value); }; }""")
         self.press(page, "3 kişiyi ekle")
         expect(page.locator("#alarm")).to_contain_text("KAYDEDİLEMEDİ")
-        self.assertEqual(len(self.stored(page)), 1)
+        self.assertEqual(len(self.stored(page)), 2)
         self.assertTrue(self.problems)
         self.problems.clear()
 
@@ -612,14 +1261,14 @@ class Keeping(AppTest):
         two.locator(".op").click()
         self.press(two, "Kişi ekle", "link")
         self.add(two, "Ahmet Örnek")
-        expect(one.locator(".part")).to_contain_text("1 kişi")
+        expect(one.locator(".chip")).to_have_count(1)
         # both write at the same time
         many = """async () => { const s = await import('./js/store.js'); const id = s.operations()[0].id;
           await Promise.all(Array.from({ length: 20 }, () => s.write(id, { kind: 'note' }))); }"""
         one.evaluate(f"() => {{ window.work = ({many})(); }}")
         two.evaluate(many)
         one.evaluate("window.work")
-        self.assertEqual([e["seq"] for e in self.stored(one)], list(range(1, 43)))
+        self.assertEqual([e["seq"] for e in self.stored(one)], list(range(1, 44)))
 
     def test_a_slow_disk_is_not_called_a_failure(self):
         """The first screen waits for the records. Until then the app says that it is opening, and shows no empty list."""
@@ -964,7 +1613,7 @@ class Install(AppTest):
         self.title(page, "Gizli Ad")
         self.press(page, "Geri")
         self.press(page, "Uygulama durumu", "link", exact=False)
-        expect(page.locator("dl")).to_contain_text("1 operasyon, 2 satır")
+        expect(page.locator("dl")).to_contain_text("1 operasyon, 3 satır")
         self.press(page, "Bu bilgileri kopyala")
         expect(page.locator("#toast")).to_contain_text("Kopyalandı")
         report = page.evaluate("navigator.clipboard.readText()")
@@ -1022,10 +1671,10 @@ class Packaged(AppTest):
         self.press(page, "Kişi ekle", "link")
         self.add(page, "Berk Örnek", "Arama")
         lines = """localStorage.file.split('\\n').flatMap((l) => { try { return [JSON.parse(l).seq]; } catch { return []; } }).sort()"""
-        page.wait_for_function(f"{lines}.join() === '1,3'")  # what comes after the broken line is whole
+        page.wait_for_function(f"{lines}.join() === '1,2,4'")  # what comes after the broken line is whole
         page.reload()
         expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
-        self.assertEqual(page.evaluate(lines), [1, 2, 3])
+        self.assertEqual(page.evaluate(lines), [1, 2, 3, 4])
         self.assertIn(whole.splitlines()[-1], page.evaluate("localStorage.file"))
 
     def test_a_deleted_operation_leaves_no_names(self):
@@ -1053,7 +1702,7 @@ class Packaged(AppTest):
         expect(self.status(page)).to_contain_text("İkinci kopya yazılamıyor")
         page.evaluate("localStorage.removeItem('full')")
         page.reload()
-        expect(self.status(page)).to_contain_text("1 operasyon, 1 satır")
+        expect(self.status(page)).to_contain_text("1 operasyon, 2 satır")
         expect(self.status(page)).to_contain_text("Her satır iki ayrı yere yazılır")
         self.assertTrue(self.problems)
         self.problems.clear()
@@ -1082,7 +1731,7 @@ class Packaged(AppTest):
         expect(page.locator("dl")).to_contain_text("Android uygulaması")
         expect(page.locator("dl")).to_contain_text("İnternetsiz açılışHazır")
         self.press(page, "Bu bilgileri kopyala")
-        self.assertIn("1 operasyon, 2 satır", page.evaluate("phone.held"))
+        self.assertIn("1 operasyon, 3 satır", page.evaluate("phone.held"))
         self.assertEqual(page.evaluate("navigator.serviceWorker.getRegistrations().then((r) => r.length)"), 0)
 
 
@@ -1095,10 +1744,16 @@ class Rules(AppTest):
         self.new_operation(page, "Gizli Ad")
         self.paste(page, "Ahmet Örnek - Arama")
         self.press(page, "1 kişiyi ekle")
+        self.to_team(page)
         self.press(page, "Ahmet Örnek", "link")
         self.title(page, "Kişiyi düzenle")
         self.press(page, "Geri")
+        self.press(page, "Geri")
         self.title(page, "Gizli Ad")
+        for screen in ("Kayıtlar", "Alanlar"):
+            self.press(page, screen, "link")
+            self.title(page, screen)
+            self.press(page, "Geri")
         self.assertEqual([r for r in self.requests if not r.startswith(self.server.url)], [])
         self.assertGreater(len(seen), 4)
         self.assertNotRegex(" ".join([*seen, page.title(), page.evaluate("JSON.stringify(history.state)")]).lower(), "ahmet|gizli|%")
@@ -1116,7 +1771,8 @@ class Rules(AppTest):
         code = "\n".join(f.read_text() for f in (APP / "js").rglob("*.js"))
         used = set(re.findall(r"'([a-z]+(?:\.[a-z0-9]+)*)'", code))
         self.assertEqual(set(re.findall(r"\bt\('([^']+)'", code)) - texts, set())
-        for start, ends in {"role": "search rescue medical logistics management guest", "install.ios": "1 2 3 note", "install.android": "1 2 3 note",
+        for start, ends in {"role": "search rescue medical logistics management guest", "gear": "helmet goggles ears mask gloves boots",
+                            "install.ios": "1 2 3 note", "install.android": "1 2 3 note",
                             "install.inapp": "1 2 note", "install.mac": "1 2 note", "install.windows": "1 2 3 note",
                             "install.linux": "1 2 note", "install.browser": "1 2",
                             "about.installed": "android computer"}.items():

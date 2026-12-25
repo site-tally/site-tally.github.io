@@ -1,6 +1,8 @@
-// The team list: roles, comparing names, and reading a list pasted from a message.
+// The team list: roles, equipment, comparing names, and reading a list pasted from a message.
 
 export const ROLES = ['search', 'rescue', 'medical', 'logistics', 'management', 'guest'];
+/** What everybody wears on a worksite. */
+export const GEAR = ['helmet', 'goggles', 'ears', 'mask', 'gloves', 'boots'];
 
 /** For comparing: "AYŞE  ILGAZ" and "Ayşe Ilgaz" are one name, with or without Turkish letters. */
 export const fold = (text) => text.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '')

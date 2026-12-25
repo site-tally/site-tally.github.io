@@ -1,4 +1,4 @@
-# Site Tally 01.1
+# Site Tally 02
 
 An entry and exit log for search and rescue teams, for the person who stands at
 the gate of the camp (BoO) or of a collapsed building with a sheet of paper. It
@@ -10,17 +10,31 @@ anywhere.
 iPad and Mac
 
 > **This is a trial version and does not replace paper.** The project grows
-> version by version. So far it keeps operations and their team lists. The gate
-> log itself comes in 02. See [the plan](docs/DESIGN.md#versions).
+> version by version. The gate log is there since 02, so try it next to the sheet
+> of paper. Reminders to rest, backups and head counts are still missing. See
+> [the plan](docs/DESIGN.md#versions).
 
 The interface is in Turkish for now; English follows in 07.
 
-![Installing, reading a team list from a message, the list, adding a person; all names are made up](docs/screens.png)
+![The board, two people being carried onto the worksite, the question about their equipment, the gate log; all names are made up](docs/screens.png)
 
 ## What it does
 
+- **A board** shows the camp, the worksites and everybody outside as boxes with
+  the people in them, and since when they are there. Everybody on the team is in
+  exactly one box.
+- **In and out:** tap the names and then the place, or hold a name and drag it
+  there. Several people can go at once. The time is written by itself.
+- **Protective equipment:** nobody is written into a worksite until somebody has
+  answered whether helmet, goggles, ear protection, mask, gloves and boots are
+  complete. Whoever lacks something stays outside, and that is written down.
+- **Undo** takes back the last entry with one tap. In the gate log it stays
+  visible, struck through.
+- **One gate or both:** each gate can keep its own list, as on paper, or one
+  person keeps both. More worksites can be added.
 - **Operations** are kept like saved games: a name, a date and a team list. An
-  operation can be finished and opened again. The team of an earlier operation
+  operation can be finished, though not while anybody is shown on a worksite, and
+  opened again. The team of an earlier operation
   can be copied into a new one.
 - **Team list:** search, rescue, medical, logistics, management, and guests with
   their organisation.
