@@ -65,13 +65,19 @@ export function editPerson({ up }, id, ref) {
     if (same || await saving(() => store.editPerson(id, person.id, values))) up();
   });
   const remove = once(async () => {
+    const { people, areas } = store.operation(id); // where they are now, and not when this screen was opened
+    const place = people.get(person.id)?.place ?? null;
+    if (place !== null) {
+      await ask({ title: t('person.inside', { name: person.name, area: areas.get(place).name }), note: t('board.first'), no: false });
+      return;
+    }
     const sure = await ask({ title: t('person.remove.ask', { name: person.name }), yes: t('person.remove.yes'), danger: true });
     if (sure && await saving(() => store.write(id, { kind: 'person.remove', person: person.id }))) up();
   });
   return {
     title: t('person.edit'),
-    back: `#/op/${id}`,
-    body: h('form', { onsubmit: save }, form.body, h('button', { class: 'main' }, t('person.save')),
+    back: `#/op/${id}/team`,
+    body: h('form', { onsubmit: save }, form.body, h('button', { class: 'main' }, t('save')),
       h('button', { type: 'button', class: 'plain bad', onclick: remove }, t('person.remove'))),
   };
 }

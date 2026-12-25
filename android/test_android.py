@@ -7,6 +7,7 @@ Everybody in it is made up.
 """
 import json
 import re
+import struct
 import subprocess
 import time
 import unittest
@@ -112,6 +113,19 @@ class Android(unittest.TestCase):
         left, top, right, bottom = wait(spot)
         shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
+    def on_screen(self, element):
+        """Where the middle of an element is, in the pixels of the phone."""
+        x, y = self.js(f"return spot({json.dumps(element)}).map((n) => n * devicePixelRatio);")
+        bar = re.search(r"statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]", shell("dumpsys window | grep -m1 'type=statusBars.*frame='", check=False))
+        return int(x), int(y) + int(bar.group(1) if bar else 0)
+
+    def question_on_screen(self):
+        """Whether the screen itself shows a question, and not only the page: what lies behind one is dark."""
+        raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=30).stdout
+        width, height = struct.unpack("<II", raw[:8]) if len(raw) > 8 else (0, 0)
+        header = len(raw) - width * height * 4  # now and then a picture comes incomplete
+        return 0 < header < 64 and raw[header + 4 * (height // 2 * width + 4)] < 160
+
     def on_top(self):
         return shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", check=False)
 
@@ -131,17 +145,50 @@ class Android(unittest.TestCase):
         self.picture("home")
         self.tap("Yeni operasyon")
         self.js("await until(() => $('#name')); $('#name').value = 'Tatbikat'; press('Oluştur'); await until(() => $('h1').textContent === 'Tatbikat');")
+        self.tap("Enkaz")  # the gate
+        self.js("await until(() => $('#view').textContent.includes('Kadro boş'));")
         self.js(f"phone.copy({json.dumps(MESSAGE)}); press('Mesajdan yapıştır'); (await until(() => $('#message')));")
         self.tap("Kopyaladığım mesajı yapıştır")
         self.js("(await until(() => $('#result .main'))).click(); await title('Tatbikat');")  # it is there once they are saved
-        self.assertEqual(self.js("return $('.part .count').textContent;"), "6 kişi")
+        self.assertEqual(self.js("return document.querySelectorAll('.out .chip').length;"), 6)
         shell(f"am force-stop {APP}")
         self.open()
         self.assertIn("6 kişi", self.js("return (await until(() => $('.op'))).textContent;"))
-        self.js("$('.op').click(); await until(() => $('.part .count')?.textContent === '6 kişi');")
+        self.js("$('.op').click(); await until(() => document.querySelectorAll('.out .chip').length === 6);")
         self.js("history.back(); await until(() => $('.op')); press([...document.querySelectorAll('a')].pop().textContent.trim()); await until(() => $('dl'));")
         print("\n" + self.js("return [...document.querySelectorAll('dl > div')].map((d) => [...d.children].map((x) => x.textContent).join(': ')).join('\\n');"))
         self.assertIn("Her satır iki ayrı yere yazılır", self.js("await until(() => !$('dl').textContent.includes('…')); return $('dl').textContent;"))
+
+    def test_a_finger_at_the_gate(self):
+        """Scrolls, carries somebody onto the worksite, and kills the app as soon as it says that they are in."""
+        self.open()
+        self.new_operation()
+        self.js("press('Enkaz'); await until(() => $('#view').textContent.includes('Kadro boş')); press('Mesajdan yapıştır');")
+        self.js(f"""const box = await until(() => $('#message')); box.value = {json.dumps(MESSAGE)}; box.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            (await until(() => $('#result .main'))).click(); await until(() => $('.chip'));""")
+        x, y = self.on_screen(".chip")
+        up = self.on_screen(".site")[1]
+        shell(f"input swipe {x} {y} {x} {up} 200")
+        self.js("await until(() => scrollY > 0);")
+        time.sleep(1)  # it rolls on
+        self.assertIsNone(self.js("return $('#shadow, [aria-pressed=true], dialog')?.outerHTML ?? null;"))
+        self.js("scrollTo(0, 0);")
+        time.sleep(1)
+        shell(f"input draganddrop {x} {y} {' '.join(map(str, self.on_screen('.site')))} 700")
+        self.js("await until(() => $('dialog[open]'));")
+        wait(self.question_on_screen)
+        self.picture("equipment")
+        self.tap("Tam, girdi")
+        name = self.js("return (await until(() => $('.site .chip .name'))).textContent;")
+        shell(f"am force-stop {APP}")
+        self.assertEqual(name, "Ahmet Örnek")
+        self.open()
+        self.js("(await until(() => $('.op'))).click();")
+        self.assertEqual(self.js("await until(() => $('.board')); return [...document.querySelectorAll('.site .name')].map((n) => n.textContent);"), [name])
+        # the same with taps
+        shell("input tap {} {}".format(*self.on_screen(".site .chip")))
+        self.tap("Dışarı")
+        self.js("await until(() => document.querySelectorAll('.out .chip').length === 6);")
 
     def test_records_come_back_when_the_engine_has_cleared_its_databases(self):
         self.open()
@@ -224,9 +271,7 @@ class Android(unittest.TestCase):
         full = self.js("return innerHeight;")
         self.tap("Yeni operasyon")
         self.js("await until(() => $('#name'));")
-        box = self.js("const r = $('#name').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map((n) => n * devicePixelRatio);")
-        top = int(re.search(r"statusBars.*?frame=\[\d+,\d+\]\[\d+,(\d+)\]", shell("dumpsys window | grep -m1 'type=statusBars.*frame='", check=False) or "statusBars frame=[0,0][0,0]").group(1))
-        shell(f"input tap {int(box[0])} {int(box[1]) + top}")
+        shell("input tap {} {}".format(*self.on_screen("#name")))
         self.assertLess(self.js("await until(() => innerHeight < %d); return innerHeight;" % (full * .85)), full)
 
     def test_links_and_sharing_leave_to_other_apps(self):

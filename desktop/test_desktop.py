@@ -47,8 +47,11 @@ class Windows:
         self.js(f"press({json.dumps(link)});")
 
     def picture(self, file):
-        self.page.send("Page.captureScreenshot")
-        file.write_bytes(base64.b64decode(json.loads(self.page.socket.recv())["result"]["data"]))
+        file.write_bytes(base64.b64decode(self.page.call("Page.captureScreenshot")["data"]))
+
+    def drag(self, start, end):
+        for kind, (x, y), held in (("Moved", start, 0), ("Pressed", start, 1), ("Moved", end, 1), ("Released", end, 0)):
+            self.page.call("Input.dispatchMouseEvent", type=f"mouse{kind}", x=x, y=y, button="left" if kind != "Moved" or held else "none", buttons=held, clickCount=1)
 
     def again(self):
         return subprocess.run([self.program], timeout=30).returncode
@@ -110,6 +113,12 @@ class Linux:
         found = self.ask(self.session + "/element", using="link text", value=link)
         self.ask(f"{self.session}/element/{next(iter(found.values()))}/click", post=True)
 
+    def drag(self, start, end):
+        def to(x, y):
+            return {"type": "pointerMove", "duration": 200, "x": int(x), "y": int(y), "origin": "viewport"}
+        steps = [to(*start), {"type": "pointerDown", "button": 0}, to(*end), {"type": "pointerUp", "button": 0}]
+        self.ask(self.session + "/actions", actions=[{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": steps}])
+
     def picture(self, file):
         """What the window shows. It comes a moment after the page, but it has to come: an empty one is under 5 KB."""
         def shown():
@@ -159,14 +168,18 @@ class Desktop(unittest.TestCase):
     def new_operation(self):
         self.js("press('Yeni operasyon'); (await until(() => $('#name'))).value = 'Tatbikat'; press('Oluştur'); await title('Tatbikat');")
 
-    def test_a_team_from_a_message_survives_the_app_being_killed(self):
+    def test_the_gate_log_survives_the_app_being_killed(self):
         self.new_operation()
-        self.js(f"""press('Mesajdan yapıştır'); const box = await until(() => $('#message')); box.value = {json.dumps(MESSAGE)};
+        self.js(f"""press('Enkaz'); await until(() => $('#view').textContent.includes('Kadro boş')); press('Mesajdan yapıştır'); const box = await until(() => $('#message')); box.value = {json.dumps(MESSAGE)};
             box.dispatchEvent(new Event('input', {{ bubbles: true }})); (await until(() => $('#result .main'))).click(); await title('Tatbikat');""")  # it is there once they are saved
-        self.assertEqual(self.js("return $('.part .count').textContent;"), "6 kişi")
-        self.app.kill()
+        self.assertEqual(self.js("return document.querySelectorAll('.out .chip').length;"), 6)
+        self.app.drag(self.js("return spot('.chip');"), self.js("return spot('.site');"))
+        self.js("await until(() => $('dialog[open]')); press('Tam, girdi'); await until(() => $('.site .chip'));")
+        self.app.kill()  # as soon as it says that somebody is in
         self.open()
         self.assertIn("6 kişi", self.js("return (await until(() => $('.op'))).textContent;"))
+        self.assertEqual(self.js("$('.op').click(); await until(() => $('.board')); return [...document.querySelectorAll('.site .name')].map((n) => n.textContent);"), ["Ahmet Örnek"])
+        self.app.picture(SHOTS / f"{sys.platform}-board.png")
         facts = self.js("""location.hash = '#/about'; await until(() => $('dl') && !$('dl').textContent.includes('…'));
             return [...document.querySelectorAll('dl > div')].map((d) => [...d.children].map((x) => x.textContent).join(': ')).join('\\n');""")
         print("\n" + facts)

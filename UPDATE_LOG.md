@@ -1,5 +1,26 @@
 # Update log
 
+## 02 (2026-12-25)
+
+The board and the gate log.
+
+- **A board of boxes:** worksites, camp, and whoever is outside. A tap on the
+  names and one on the place writes down who went where, or a name is held and
+  dragged there, with a finger or a mouse. Several people can go at once.
+- **Protective equipment** is asked for at the entry to a worksite. Whoever lacks
+  something stays outside, with what is missing next to the name.
+- **Undo** for the last entry. Nothing disappears: the gate log shows it struck
+  through.
+- **Gate log:** every entry and exit with its time, the newest first.
+- Which gate is yours: camp, worksite, or both. Worksites can be added, renamed
+  and taken off the board. Operations from 01 and 01.1 go on, and ask once.
+- An operation cannot be finished while anybody is shown on a worksite, and
+  nobody can be taken off the team while shown inside an area.
+- The team list has a screen of its own.
+
+Not in 02: notes and corrected times, time inside and reminders to rest (03),
+backups (04), head counts (05).
+
 ## 01.1 (2026-12-24)
 
 Apps for phones and computers.

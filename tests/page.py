@@ -15,6 +15,7 @@ HELP = """const until = async (what) => { for (let i = 0; i < 400; i++) { const 
     throw new Error('did not happen: ' + what); };
   const $ = (q) => document.querySelector(q);
   const title = (text) => until(() => $('h1')?.textContent === text);
+  const spot = (q) => { const r = $(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
   const press = (text) => [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === text).click();
 """
 
@@ -41,18 +42,24 @@ class DevTools:
             return next((p["webSocketDebuggerUrl"] for p in pages if p["type"] == "page" and address in p["url"]), None)
 
         self.socket = websocket.create_connection(wait(page), suppress_origin=True, timeout=30)
+        self.number = 0
 
     def send(self, method, **params):
-        self.socket.send(json.dumps({"id": 1, "method": method, "params": params}))
+        self.number += 1
+        self.socket.send(json.dumps({"id": self.number, "method": method, "params": params}))
 
-    def js(self, code):
-        """Runs code in the page and gives back what it returns."""
-        self.send("Runtime.evaluate", expression=f"(async () => {{ {HELP} {code} }})()", awaitPromise=True, returnByValue=True, userGesture=True)
-        while (answer := json.loads(self.socket.recv())).get("id") != 1:
+    def call(self, method, **params):
+        """Sends a command and waits for the answer."""
+        self.send(method, **params)
+        while (answer := json.loads(self.socket.recv())).get("id") != self.number:
             pass
         if "error" in answer:  # for one, the page was just being replaced
             raise ConnectionError(answer["error"]["message"])
-        result = answer["result"]
+        return answer["result"]
+
+    def js(self, code):
+        """Runs code in the page and gives back what it returns."""
+        result = self.call("Runtime.evaluate", expression=f"(async () => {{ {HELP} {code} }})()", awaitPromise=True, returnByValue=True, userGesture=True)
         if "exceptionDetails" in result:
             raise AssertionError(result["exceptionDetails"]["exception"].get("description"))
         return result["result"].get("value")

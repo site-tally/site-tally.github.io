@@ -11,9 +11,18 @@ export function t(key, values = {}) {
 }
 
 const written = (options) => new Intl.DateTimeFormat(language, options);
-const DAY_AND_TIME = written({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 const DAY = written({ day: 'numeric', month: 'long' });
+const AT_THE_SITE = Object.fromEntries(Object.entries({
+  moment: { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' },
+  clock: { hour: '2-digit', minute: '2-digit' },
+  day: { day: 'numeric', month: 'long', weekday: 'long' },
+}).map(([name, options]) => {
+  const format = written({ ...options, timeZone: 'UTC' });
+  return [name, (event) => format.format(event.at + event.tz * 60000)];
+}));
 
 /** When an event was written, by the clock at the site and not by this device's present time zone. */
-export const moment = (event) => DAY_AND_TIME.format(event.at + event.tz * 60000);
+export const { moment, clock, day } = AT_THE_SITE;
+/** The clock is enough for something of today. */
+export const since = (event) => (day(event) === day({ ...event, at: Date.now() }) ? clock(event) : moment(event));
 export const today = () => DAY.format(new Date());

@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { replay } from './log.js';
-import { fold } from './roster.js';
+import { GEAR, fold } from './roster.js';
 
 const DAY = 24 * 3600 * 1000;
 const logs = new Map(); // operation → its events
@@ -55,16 +55,16 @@ export async function removeOperation(id) {
   channel?.postMessage('changed');
 }
 
-/** The key comes from the name, so two devices that read the same list agree on who is who. */
-function additions(people, taken = new Set()) {
-  return people.map((p) => {
-    const key = fold(p.name);
-    let free = key;
-    for (let n = 2; taken.has(free); n += 1) free = `${key}#${n}`;
-    taken.add(free);
-    return { kind: 'person.add', ...entry(p, free) };
-  });
+/** The key comes from the name, so two devices that write the same name agree on who or what it is. */
+function keyFor(name, taken) {
+  const key = fold(name);
+  let free = key;
+  for (let n = 2; taken.has(free); n += 1) free = `${key}#${n}`;
+  taken.add(free);
+  return free;
 }
+
+const additions = (people, taken = new Set()) => people.map((p) => ({ kind: 'person.add', ...entry(p, keyFor(p.name, taken)) }));
 
 export const addPeople = (id, people) => write(id, ...additions(people, new Set(operation(id).people.keys())));
 
@@ -74,3 +74,28 @@ export const editPerson = (id, person, values) => write(id, { kind: 'person.edit
 function entry({ name, role, org }, person) {
   return { person, name, role, ...(role === 'guest' && org ? { org } : {}) };
 }
+
+/** Areas come as [type, name]. */
+export function addAreas(id, ...areas) {
+  const taken = new Set(operation(id).areas.keys());
+  return write(id, ...areas.map(([type, name]) => ({ kind: 'area.add', area: keyFor(name, taken), type, name })));
+}
+
+/**
+ * Writes that people went into an area, or outside (null). For a worksite, `missing` has to say
+ * what each of them lacks: nobody is written into one unless somebody looked at the equipment.
+ * Whoever lacks something stays where they are, and that is written down instead.
+ */
+export function pass(id, people, to, missing) {
+  const op = operation(id);
+  const site = op.areas.get(to)?.type === 'site';
+  if (site && !missing) throw new Error('nobody looked at the equipment');
+  return write(id, ...people.map((person) => op.people.get(person)).filter((person) => person && person.place !== to).map((person) => {
+    const lacks = missing?.get(person.id) ?? [];
+    return lacks.length ? { kind: 'gear', person: person.id, to, missing: lacks }
+      : { kind: 'move', person: person.id, from: person.place, to, ...(site && { gear: GEAR }) };
+  }));
+}
+
+/** Takes back one entry of the gate log. Both stay in the list. */
+export const undo = (id, { lines }) => write(id, ...lines.map((line) => ({ kind: 'undo', of: line.ref })));

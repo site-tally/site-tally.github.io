@@ -3,8 +3,8 @@
 ## Records
 
 An operation is a list of events that only grows: created, renamed, person
-added, person changed, finished. What is true now is worked out by reading the
-list from the start (`app/js/log.js`). Three reasons:
+added, person changed, somebody through a gate, finished. What is true now is
+worked out by reading the list from the start (`app/js/log.js`). Three reasons:
 
 - A log kept for safety must show what was known at any moment, including
   mistakes and their corrections.
@@ -19,6 +19,45 @@ middle of a shift. The offset keeps a record made abroad reading as it did there
 A person's key is made from the name (`Ayşe Ilgaz` and `AYSE ILGAZ` give the same
 key), so two phones that read the same message agree on who is who. Two people
 with the same name need something to tell them apart, and the app asks for it.
+
+## The gates
+
+An entry in the log says who went where from where: `move` with `from` and `to`.
+Outside is `null`. An area has a type, `site` or `camp`, and only a site asks for
+equipment. `store.pass` refuses to write anybody into a site without an answer
+about it, whatever the screen does.
+
+- **Everybody is in exactly one box.** A person whose area was taken off the
+  board keeps it on the board, and an area nobody has heard of is shown as well.
+  Taking somebody off the team counts only while they are outside: if their exit
+  is taken back afterwards, they are inside, and on the board again.
+  A test makes up thousands of entries and compares the boxes with a second
+  calculation.
+- **Undo is one more event.** It names the one it takes back, and everything
+  reads as if that had not happened, so the time inside goes on from the real
+  entry. Only the last entry can be undone, and only once: a second tap in a hurry
+  would take back something that is right. Older mistakes are corrected by moving
+  the person.
+- **Turned away** is an event of its own, `gear`, with what was missing. The
+  person stays where they were.
+- **Outside** means: went out, and was not written in anywhere since. The app does
+  not know where they are then and does not pretend to.
+
+## The board
+
+Tapping comes first, because dragging is hard with gloves: names, then the place
+at the lower edge, where the thumb is. Dragging does the same.
+
+- Pointer events and not the browser's drag and drop, which phones do not have.
+  A finger lifts a name after resting on it for 0.3 seconds; one that moves at
+  once is scrolling.
+- The places at the lower edge are targets as well, so a box that is out of sight
+  can be reached. One that comes up under the finger is no target until the
+  finger has left it.
+- Choosing somebody moves nobody else on the screen. If names shifted, the next
+  tap would choose the wrong person.
+- A button that comes up where another one was ignores the second half of a double
+  tap.
 
 ## Saving
 
@@ -111,9 +150,9 @@ wrong person.
 | Version | What comes |
 |---|---|
 | 01 | Install, open without a connection, operations, team list |
-| **01.1** | Apps for Android, Windows and Linux |
-| 02 | Gate log: camp and worksite, entry, exit, protective equipment, notes, undo |
-| 03 | Who is where, time inside, reminders to rest |
+| 01.1 | Apps for Android, Windows and Linux |
+| **02** | Board and gate log: camp and worksites, entry, exit, protective equipment, undo |
+| 03 | Finding a person, time inside, reminders to rest, notes, corrected times |
 | 04 | Backups, handover to the next shift, joining the lists of two gates |
 | 05 | Head counts, automatic checks, evacuation |
 | 06 | PDF, table file, paper form |
@@ -121,7 +160,7 @@ wrong person.
 | 08 | An exercise, side by side with paper |
 | 09 | 1.0 |
 
-"Where" will always mean the last gate a person was written down at. The app
+"Where" always means the last gate a person was written down at. The app
 does not use positioning: it drains the battery and is unreliable in rubble.
 
 ## Not known yet
