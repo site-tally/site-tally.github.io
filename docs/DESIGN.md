@@ -29,6 +29,8 @@ about it, whatever the screen does.
 
 - **Everybody is in exactly one box.** A person whose area was taken off the
   board keeps it on the board, and an area nobody has heard of is shown as well.
+  Taking somebody off the team counts only while they are outside: if their exit
+  is taken back afterwards, they are inside, and on the board again.
   A test makes up thousands of entries and compares the boxes with a second
   calculation.
 - **Undo is one more event.** It names the one it takes back, and everything

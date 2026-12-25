@@ -34,9 +34,13 @@ export function replay(events) {
       case 'op.name': op.name = name; break;
       case 'op.end': op.finished = event; break;
       case 'op.open': op.finished = null; break;
-      case 'person.add': op.people.set(person, { id: person, ref: nameOf(event), name, role, org, place: null, since: null, missing: [] }); break;
+      case 'person.add': // again: the same person, wherever they are
+        op.people.set(person, { place: null, since: null, missing: [], ...op.people.get(person), id: person, ref: nameOf(event), name, role, org });
+        break;
       case 'person.edit': change(op.people, person, { name, role, org }); break;
-      case 'person.remove': op.people.delete(person); break;
+      case 'person.remove': // not somebody inside, even if that turns out later: an exit can be taken back
+        if (op.people.get(person)?.place === null) op.people.delete(person);
+        break;
       case 'area.add': op.areas.set(area, { id: area, name, type, removed: false }); break;
       case 'area.name': change(op.areas, area, { name }); break;
       case 'area.remove': change(op.areas, area, { removed: true }); break;

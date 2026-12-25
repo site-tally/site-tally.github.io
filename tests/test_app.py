@@ -843,6 +843,22 @@ class Board(GateTest):
         self.press(page, "Kadrodan çıkar")
         expect(page.get_by_role("dialog")).to_contain_text("şu an içeride görünüyor")
 
+    def test_whose_exit_is_taken_back_is_inside_again_even_off_the_team(self):
+        page = self.gate()
+        self.move(page, "Enkaz A", "Ahmet")
+        before = self.chip(page, "Ahmet").inner_text()
+        self.move(page, "Dışarı", "Ahmet", gear=None)
+        self.to_team(page)
+        self.press(page, "Ahmet Örnek", "link")
+        self.press(page, "Kadrodan çıkar")
+        self.answer(page, "Çıkar")
+        self.press(page, "Geri")
+        expect(page.locator(".chip")).to_have_count(5)
+        self.press(page, "Geri al")
+        expect(page.locator(".site .chip")).to_have_count(1)
+        self.assertEqual(self.where(page)["Enkaz A"], ["Ahmet"])
+        self.assertEqual(self.chip(page, "Ahmet").inner_text(), before)
+
     def test_areas(self):
         page = self.gate()
         self.press(page, "Alanlar", "link")
@@ -1106,7 +1122,7 @@ class Log(AppTest):
         chance = random.Random(2)
         found = {"moves": 0, "undone": 0, "refused": 0}
         for _ in range(60):
-            team, areas, place, since, history, events, last = {}, {}, {}, {}, [], [], None
+            team, areas, place, since, history, events, last, struck = {}, {}, {}, {}, [], [], None, set()
             seq = 0
 
             def write(*entries):
@@ -1133,13 +1149,17 @@ class Log(AppTest):
                 elif roll < .4:
                     gone = chance.choice(list(team))
                     write({"kind": "person.remove", "person": gone})
-                    del team[gone]
+                    struck.add(gone)
+                    if place[gone] is None:  # whoever is inside stays on the board
+                        del team[gone]
                 elif roll < .5 and last:
                     names, before = last
                     write(*({"kind": "undo", "of": name} for name in names))
                     for key, old in before.items():
-                        if key in team:
-                            place[key], since[key] = old
+                        place[key], since[key] = old
+                        team[key] = key
+                        if key in struck and old[0] is None:  # was struck off since then, and outside after all
+                            del team[key]
                     last = None
                     found["undone"] += 1
                 elif roll < .55:
@@ -1155,7 +1175,7 @@ class Log(AppTest):
                     names = write(*({"kind": "move", "person": key, "from": place[key], "to": to} for key in who))
                     for key, name in zip(who, names):
                         place[key], since[key] = to, name
-                    last = names, before
+                    last, struck = (names, before), set()
                     found["moves"] += len(who)
             history.append(events)
             boxes = self.js(page, "log", """const op = m.replay(arg);
@@ -1174,6 +1194,18 @@ class Log(AppTest):
             {"op": "x", "dev": "aa", "seq": 4, "at": 2, "tz": 0, "kind": "area.name", "area": "enkaz q", "name": "Q"},
             {"op": "x", "dev": "aa", "seq": 5, "at": 2, "tz": 0, "kind": "person.edit", "person": "q", "name": "Q", "role": "rescue"}])
         self.assertEqual(boxes, [["enkaz z", 1], [None, 0]])
+
+    def test_who_turns_out_to_be_inside_is_on_the_board(self):
+        """An exit is taken back after the person was struck off, or was even added a second time."""
+        page = self.open()
+        person = {"kind": "person.add", "person": "p", "name": "P", "role": "rescue"}
+        for again in ([], [person]):
+            events = [{"op": "x", "dev": "aa", "seq": n + 1, "at": n, "tz": 0, **e} for n, e in enumerate([
+                {"kind": "op.new", "name": "A"}, {"kind": "area.add", "area": "s", "type": "site", "name": "S"}, person,
+                {"kind": "move", "person": "p", "from": None, "to": "s"}, {"kind": "move", "person": "p", "from": "s", "to": None},
+                {"kind": "person.remove", "person": "p"}, *again, {"kind": "undo", "of": "aa-5"}])]
+            boxes = self.js(page, "log", "return m.boxes(m.replay(arg)).map((box) => box.people.map((p) => [p.name, p.since.seq]))", events)
+            self.assertEqual(boxes, [[["P", 4]], []])
 
     def test_what_was_known_at_any_moment(self):
         """The first events of the list give the state after them, with mistakes that were found only later."""
